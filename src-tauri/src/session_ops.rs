@@ -30,7 +30,12 @@ crate::blocking_command! {
 /// 新しい世帯のペイン（#89）の「最近使った場所」の材料。形は画面の src/newHouse/places.ts の PlacesInput。
 /// defaultPlace は、画面が設定の場所を持っていないときに、一覧から除く場所（決定 4、2026-11-21）
 pub(crate) fn house_places() -> Result<Value, String> {
-    let live: Vec<Value> = town_rows().into_iter().filter(|r| r["kind"] == "terminal").map(|r| json!({ "cwd": r["cwd"], "lastActivityAt": r["lastActivityAt"] })).collect();
+    // いま動いている端末の場所も、履歴の場所と同じく一時ディレクトリを外し、worktree はリポジトリにまとめる（#341）
+    let live: Vec<Value> = town_rows()
+        .into_iter()
+        .filter(|r| r["kind"] == "terminal")
+        .filter_map(|r| Some(json!({ "cwd": places::place(r["cwd"].as_str()?)?, "lastActivityAt": r["lastActivityAt"] })))
+        .collect();
     Ok(json!({ "roots": [], "lobby": null, "sessions": live, "places": places::recent(&native::claude_home()), "defaultPlace": default_place() }))
 }
 }
