@@ -1,5 +1,7 @@
 // 会話の欄の差分（#10）。Rust の conversation は、画面が持っている数（since）を受け取り、増えた分だけを返す。
 // 各項目には通し番号 n が付き、吹き出しの key に使う
+import { BUILTINS } from "./composer/commands";
+import { isSlashCommand } from "./composer/edit";
 import type { ConvItem } from "./model";
 
 /** 画面に持つ件数。Rust の KEEP_MESSAGES と同じ */
@@ -95,8 +97,40 @@ export function deltaOf(all: ConvItem[], since: number | null | undefined): Conv
   return { items: items.slice(since), total: all.length, reset: false };
 }
 
-/** 送ったばかりの文の仮の項目。after は送り始めたときに持っていた最後の番号で、これより後に届いた発言とだけ比べる */
-export type PendingItem = ConvItem & { after: number };
+/**
+ * 送ったばかりの文の仮の項目。after は送り始めたときに持っていた最後の番号で、これより後に届いた発言とだけ比べる。
+ * sentMs は送れた時刻（ms）。/ のコマンドの仮の項目を古くする（ageCommands）のに使う
+ */
+export type PendingItem = ConvItem & { after: number; sentMs?: number };
+
+/** 送れた文の仮の項目（届けた・まだ読まれていない） */
+export function sentItem(text: string, after: number, now = Date.now()): PendingItem {
+  return { role: "user", text, pending: true, at: new Date(now).toISOString(), after, sentMs: now };
+}
+
+/**
+ * / のコマンドの仮の項目を、送ってから CMD_SETTLE_MS たっても会話に出ず、相手が作業中でないときに古くする（#338）。
+ * 記録に残らないコマンドで「届けた・まだ読まれていない」が残り続けないよう、印だけ外して after の位置に残す（withNotes が置く）。
+ * 後で会話に出たら settlePending が消す。記録に残るコマンドは、送った直後の取り直しで出なければ5秒後の取り直しで出る（2026-11-30 の開発版の実測）ので、その3倍にした。
+ * 作業中（/compact の要約やスキルの実行）は待つ。変わらなければ pending をそのまま返す
+ */
+export const CMD_SETTLE_MS = 15_000;
+export function ageCommands(pending: PendingItem[], now: number, working: boolean): PendingItem[] {
+  if (working) return pending;
+  let changed = false;
+  const out = pending.map((x) => {
+    if (!x.pending || x.queued || x.sentMs === undefined || !isSlashCommand(x.text) || now - x.sentMs < CMD_SETTLE_MS) return x;
+    changed = true;
+    return { ...x, pending: false };
+  });
+  return changed ? out : pending;
+}
+
+/** 次に ageCommands で古くなる時刻。待つ / のコマンドの仮の項目が無ければ null */
+export function nextCommandAge(pending: PendingItem[]): number | null {
+  const ts = pending.filter((x) => x.pending && !x.queued && x.sentMs !== undefined && isSlashCommand(x.text)).map((x) => x.sentMs! + CMD_SETTLE_MS);
+  return ts.length ? Math.min(...ts) : null;
+}
 
 /**
  * 画面だけで出す印（チャットからコマンドを実行した、#97）。会話の保存（conversation_cache）には入れない。
@@ -139,7 +173,13 @@ const IMAGE_PATH = /(^|\s)(?:'[/~][^'\n]*\.(?:png|jpe?g|gif|webp)'|"[/~][^"\n]*\
  * 比べる形にそろえる。空白の並びを1つにし（端末に貼ると改行や行末の空白が変わる）、画像のパスと [Image #3] の印を除く
  * （送った文のパスが、会話ではパスのままのことも印になることもある、#69）
  */
-const canon = (s: string) => s.replace(/\[Image #\d+\]/g, " ").replace(IMAGE_PATH, "$1 ").replace(/\s+/g, " ").trim();
+const canon = (s: string) => builtinName(s.replace(/\[Image #\d+\]/g, " ").replace(IMAGE_PATH, "$1 ").replace(/\s+/g, " ").trim());
+/** 組み込みのコマンドの別名を元の名前にそろえる。記録には元の名前で残る（#338。/reset は /clear として残る想定。別名ごとには確かめていない） */
+const builtinName = (s: string) => {
+  const m = /^\/(\S+)/.exec(s);
+  const c = m && BUILTINS.find((x) => x.aliases?.includes(m[1]));
+  return c ? `/${c.name}${s.slice(m![0].length)}` : s;
+};
 const sameText = (a: string, b: string) => canon(a) === canon(b);
 
 /**

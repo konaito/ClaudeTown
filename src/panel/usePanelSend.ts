@@ -1,13 +1,14 @@
 import { useRef, useState } from "react";
 import { call as invoke } from "../bridge";
 import type { Agent, ConvItem } from "../model";
-import type { PendingItem } from "../conv";
+import { sentItem as pendingOf, type PendingItem } from "../conv";
 import { commandError, routeOf } from "../composer/route";
 import { isHttp, noRoute, viaCcn } from "../session/control";
 import { BUILTINS, opensDialog } from "../composer/commands";
 import { isSlashCommand } from "../composer/edit";
 import type { useNodeSupport } from "../session/SessionControls";
 import { clearsDraft, type SendFrom } from "./draft";
+import { showsPending } from "./sendBubble";
 
 type Opts = {
   agent: Agent | null; hasTerm: boolean; items: ConvItem[]; switching: boolean;
@@ -66,16 +67,17 @@ export function usePanelSend({ agent, hasTerm, items, switching, support, markNo
         else {
           // 画面を開くコマンド（/model など）は、ターミナルで操作してもらう
           if (!plain && opensDialog(body, BUILTINS) && here()) setTab("term");
-          if (plain) addPending(to, { role: "user", text: body, pending: true, at: new Date().toISOString(), after });
+          // / のコマンドとスキルにも出す（#338、sendBubble.ts）。記録に載ったら本物に置き換わる
+          if (showsPending(body)) addPending(to, pendingOf(body, after));
         }
       } else if (direct) {
         // ブラウザ版の ccn の行の / と ! の文と、Claude Town の外で起動したセッション（Rust が受信ソケットで送る、#156）
         await invoke("send_direct", { sessionId: agent.id, text: body });
         if (!plain && opensDialog(body, BUILTINS) && here()) setTab("term");
-        if (plain && !viaCcn(agent)) addPending(to, { role: "user", text: body, pending: true, at: new Date().toISOString(), after });
+        if (showsPending(body) && !viaCcn(agent)) addPending(to, pendingOf(body, after));
       } else {
         await invoke("send_message", { sessionId: agent.id, text: body });
-        addPending(to, { role: "user", text: body, pending: true, at: new Date().toISOString(), after });
+        addPending(to, pendingOf(body, after));
       }
       // 送るのを待つ間に打ち足した文を消さないよう、空にするかはその時点の入力欄の中身で決める
       setText((now) => (clearsDraft(from, body, now) ? "" : now));

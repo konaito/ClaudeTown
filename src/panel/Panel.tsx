@@ -10,7 +10,8 @@ import { openPlan } from "../approval/answers";
 import { Avatar, roleOf } from "../kid/Avatar";
 import { type Agent, accountText, choicesOf, moodOf, statusClass, statusLabel, targetLabel, taskOf } from "../model";
 import { linkify } from "../Markdown";
-import { withNotes, withQueued, type PendingItem } from "../conv";
+import { sentItem, withNotes, withQueued, type PendingItem } from "../conv";
+import { showsPending } from "./sendBubble";
 import { Bubble, collapseTools, withResults, type Shown } from "../chat/Bubble";
 import { LiveLine } from "../chat/LiveLine";
 import { TownCtx } from "../contexts";
@@ -21,7 +22,6 @@ import { useConversation } from "./useConversation";
 import { usePanelSend } from "./usePanelSend";
 import { useBoot } from "./useBoot";
 import { doneLog } from "./bootDone";
-import { isSlashCommand } from "../composer/edit";
 import { call as invoke } from "../bridge";
 import { canAnswerPermission, hasTerminal } from "../abilities";
 
@@ -119,8 +119,8 @@ export function Panel({ agent, lineage, termReq, chatReq, composeReq, stateReq =
   // claude の起動の様子（アプリが立てた端末だけ）。起動前に送った文は Rust が預かり、起動したら送る（composer.rs の send_or_queue）。
   // 送れたら「届けた」の仮の吹き出しに替え、送れなかったら理由を出して入力欄に戻す
   const boot = useBoot(agent,
-    // / と ! の文は会話に user として出ないことがあるので、すぐ送ったときと同じく仮の吹き出しを足さない（usePanelSend の plain）
-    (t) => { if (agent && !(t.startsWith("!") || isSlashCommand(t))) addPending(agent.id, { role: "user", text: t, pending: true, at: new Date().toISOString(), after: items[items.length - 1]?.n ?? -1 }); convKick.current(); },
+    // 仮の吹き出しは、すぐ送ったときと同じ文にだけ足す（#338、sendBubble.ts の showsPending）
+    (t) => { if (agent && showsPending(t)) addPending(agent.id, sentItem(t, items[items.length - 1]?.n ?? -1)); convKick.current(); },
     (t, e) => { onError(`${agent?.name ?? ""} に届かなかった: ${e}`); if (!text.trim()) setText(t); });
   const { busy, send } = usePanelSend({ agent, hasTerm, items, switching, support, markNoSupport, addNote, setTab, addPending, setText, stick, convKick, onSent, onError, onQueued: boot.kick });
   // 預かった文を取り消して、入力欄に戻す（打ちかけがあれば、その前に置く）
