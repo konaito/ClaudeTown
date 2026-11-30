@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { call as invoke } from "../bridge";
 import type { ConvItem } from "../model";
-import { addPending, answerPending, convFailed, dropPending, mergeConv, pendingOf, sameLive, settlePending, updatePending, type ConvDelta, type Live, type PendingBy, type PendingItem } from "../conv";
+import { addPending, ageCommands, answerPending, nextCommandAge, convFailed, dropPending, mergeConv, pendingOf, sameLive, settlePending, updatePending, type ConvDelta, type Live, type PendingBy, type PendingItem } from "../conv";
 import { pollBackoff } from "../visible";
 
 const CONV_POLL_MS = 2500;
@@ -71,6 +71,14 @@ export function useConversation(id: string | undefined, isFast: boolean, working
     if (!id || itemsOf !== id) return;
     setPendingBy((b) => updatePending(b, id, (p) => { const s = settlePending(items, p); return echoesUser ? s : answerPending(items, s); }));
   }, [id, itemsOf, items, pending.length, echoesUser]);
+  // / のコマンドの仮の項目は、送ってしばらく会話に出ず、作業中でもなければ「まだ読まれていない」の印を外す（#338、ageCommands）
+  useEffect(() => {
+    if (!id) return;
+    const at = nextCommandAge(pending);
+    if (at === null || working) return;
+    const t = setTimeout(() => setPendingBy((b) => updatePending(b, id, (p) => ageCommands(p, Date.now(), false))), Math.max(0, at - Date.now()));
+    return () => clearTimeout(t);
+  }, [id, pending, working]);
   const add = useCallback((sid: string, item: PendingItem) => setPendingBy((b) => addPending(b, sid, item)), []);
   return { items, live, pending, addPending: add, convErr, convKick };
 }

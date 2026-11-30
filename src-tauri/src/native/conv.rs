@@ -169,6 +169,14 @@ pub fn normalize(v: Value) -> Option<Value> {
             }
             Some(v)
         }
+        // 一部の組み込みのコマンド（/rename など）は、打った行が user ではなく system の local_command に残る（2026-11-30、#338）。
+        // 打った行（<command-name> で始まるもの）だけを user の行にし、simplify が「/名前 引数」の文にする。出力（<local-command-stdout>）は出さない。
+        // ターンは始まらないので、localCommand の印を付け、live_events はターンの始まりに数えない
+        "system" if v["subtype"] == "local_command" => {
+            let c = v["content"].as_str()?.trim_start();
+            (c.starts_with("<command-name>") || c.starts_with("<command-message>"))
+                .then(|| json!({ "type": "user", "timestamp": v["timestamp"], "localCommand": true, "message": { "role": "user", "content": c } }))
+        }
         // 順番待ちの出し入れ。会話の項目にはせず、conversation の live_events が待ちの一覧に使う
         "queue-operation" => Some(v),
         "attachment" => {
@@ -244,6 +252,15 @@ mod tests {
         assert_eq!(it[0]["text"], "1通目");
         let task = json!({"type":"attachment","attachment":{"type":"queued_command","prompt":"<task-notification>x</task-notification>","commandMode":"task-notification","origin":{"kind":"task-notification"}}});
         assert!(normalize(task).is_none());
+        // /rename などは打った行が system の local_command に残る（#338）。打った行だけを user の文にし、ターンの始まりには数えない
+        let rename = json!({"type":"system","subtype":"local_command","timestamp":"2026-11-30T02:11:34.369Z","content":"<command-name>/rename</command-name>\n            <command-message>rename</command-message>\n            <command-args>ct338a</command-args>","level":"info","isMeta":false});
+        let n = normalize(rename).unwrap();
+        let it = crate::simplify(&n);
+        assert_eq!((it[0]["role"].as_str(), it[0]["text"].as_str()), (Some("user"), Some("/rename ct338a")));
+        assert!(!crate::live_events(&n).iter().any(|e| matches!(e, crate::LiveEv::User(_))));
+        let out = json!({"type":"system","subtype":"local_command","content":"<local-command-stdout>Session renamed to: ct338a</local-command-stdout>"});
+        assert!(normalize(out).is_none());
+        assert!(normalize(json!({"type":"system","subtype":"turn_duration"})).is_none());
         let compact = json!({"type":"user","isCompactSummary":true,"message":{"content":"This session is being continued"}});
         assert!(normalize(compact).is_none());
         let tm = json!({"type":"user","message":{"content":"<teammate-message teammate_id=\"team-lead\" summary=\"s\">\n調べて\n</teammate-message>"}});

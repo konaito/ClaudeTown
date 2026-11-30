@@ -253,8 +253,8 @@ pub(crate) fn live_events(m: &Value) -> Vec<LiveEv> {
                 if !text.is_empty() {
                     out.push(LiveEv::Queue(QEv::Delivered(text.clone())));
                 }
-                // ターンの途中で取り込まれた文は、ターンの始まりにしない（道具は動いたまま）
-                if m["queued"].as_bool() == Some(true) {
+                // ターンの途中で取り込まれた文と、その場で終わる組み込みのコマンド（native::conv の localCommand、#338）は、ターンの始まりにしない
+                if m["queued"].as_bool() == Some(true) || m["localCommand"].as_bool() == Some(true) {
                     return out;
                 }
                 // hook やシステムの差し込み（<...>、Caveat:）はターンの始まりにしない。お手紙（<cross-session-message>、<teammate-message>、<agent-message>）は始まりにする

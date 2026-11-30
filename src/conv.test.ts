@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { deltaOf, mergeConv, KEEP_CONV, savedLabel, elapsedText, liveSummary, sameLive, settlePending, answerPending, withNotes, withQueued, convFailed, pendingOf, addPending, updatePending, dropPending, type Live, type PendingItem, type PendingBy } from "./conv";
+import { deltaOf, mergeConv, KEEP_CONV, sentItem, ageCommands, nextCommandAge, CMD_SETTLE_MS, savedLabel, elapsedText, liveSummary, sameLive, settlePending, answerPending, withNotes, withQueued, convFailed, pendingOf, addPending, updatePending, dropPending, type Live, type PendingItem, type PendingBy } from "./conv";
 import type { ConvItem } from "./model";
 import { simplify } from "./webConv";
 
@@ -230,5 +230,33 @@ describe("convFailed（取得の失敗を画面に出す条件）", () => {
     expect(convFailed(1)).toBe(false);
     expect(convFailed(2)).toBe(true);
     expect(convFailed(5)).toBe(true);
+  });
+});
+
+describe("/ のコマンドの仮の項目（#338）", () => {
+  const u = (n: number, text: string): ConvItem => ({ role: "user", text, n });
+  test("記録に「/名前 引数」の文で出たら消す。別名は元の名前と同じとみなす", () => {
+    expect(settlePending([u(5, "/ct338ping")], [sentItem("/ct338ping", 4, 0)])).toEqual([]);
+    expect(settlePending([u(5, "/rename ct338a")], [sentItem("/rename  ct338a ", 4, 0)])).toEqual([]);
+    expect(settlePending([u(5, "/clear")], [sentItem("/reset", 4, 0)])).toEqual([]);
+    expect(settlePending([u(5, "/background 続けて")], [sentItem("/bg 続けて", 4, 0)])).toEqual([]);
+    // 別名でない別のコマンドは消さない
+    expect(settlePending([u(5, "/compact")], [sentItem("/clear", 4, 0)]).length).toBe(1);
+  });
+  test("送って15秒たっても出ず、作業中でなければ、印を外して残す", () => {
+    const p = [sentItem("/rename x", 4, 1000), sentItem("ふつうの文", 4, 1000)];
+    expect(ageCommands(p, 1000 + CMD_SETTLE_MS - 1, false)).toBe(p);
+    expect(ageCommands(p, 1000 + CMD_SETTLE_MS, true)).toBe(p);
+    const aged = ageCommands(p, 1000 + CMD_SETTLE_MS, false);
+    expect(aged.map((x) => x.pending)).toEqual([false, true]);
+    // 印を外した後で会話に出たら消す（二重に出ない）
+    expect(settlePending([u(5, "/rename x"), u(6, "ふつうの文")], aged)).toEqual([]);
+    expect(nextCommandAge(p)).toBe(1000 + CMD_SETTLE_MS);
+    expect(nextCommandAge(aged)).toBeNull();
+    expect(nextCommandAge([sentItem("ふつうの文", 4, 0)])).toBeNull();
+    // / で始まっても、画像のパスで始まる文はコマンドでないので古くしない
+    const path = [sentItem("/a/b.png これ見て", 4, 0)];
+    expect(ageCommands(path, CMD_SETTLE_MS * 2, false)).toBe(path);
+    expect(nextCommandAge(path)).toBeNull();
   });
 });
