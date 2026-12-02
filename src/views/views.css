@@ -1,7 +1,6 @@
 /* 中央のペインのビューの切り替え（#343）。色と角丸は App.css の変数と .side-toggle に合わせる */
-/* 高さは世帯の要約の文字の行（26px）以下にして、切り替えを足しても要約の行の高さを #343 の前と同じにする */
-.vs { display: inline-flex; align-items: center; gap: 2px; height: 26px; padding: 1px; box-sizing: border-box; margin-left: 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); }
-.fam-head > .vs:nth-child(2) { margin-left: auto; }
+/* ヘッダーの真ん中に置く。高さはヘッダーのボタン（30px）より低くし、ヘッダーの高さを #343 の前と同じにする */
+.vs { display: inline-flex; align-items: center; gap: 2px; height: 26px; padding: 1px; box-sizing: border-box; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); }
 .vs-btn { display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 0 8px; border-radius: 6px; font-size: 12px; color: var(--sub); background: transparent; }
 .vs-btn:hover { color: var(--ink); }
 .vs-btn.on { color: var(--ink); background: var(--muted); font-weight: 600; }

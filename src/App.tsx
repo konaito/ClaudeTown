@@ -252,7 +252,8 @@ export default function App() {
               </button>
               <h1>Claude Town</h1>
             </div>
-            <div className="top-mid" />
+            {/* ビューの切り替え（#343）。空いていた真ん中に置き、世帯の要約の行を #343 の前と同じ幅と高さに保つ */}
+            <div className="top-mid"><ViewSwitcher views={VIEWS} value={view} onChange={pickView} /></div>
             <div className="top-right">
               <button className="side-toggle set-gear" onClick={() => openSettings()} aria-label={updateDot ? "設定（更新がある）" : "設定"}
                 title={updateDot ? "設定（更新がある）" : "設定"} aria-haspopup="dialog">
@@ -272,7 +273,6 @@ export default function App() {
                 ))}
               </span>
             )}
-            <ViewSwitcher views={VIEWS} value={view} onChange={pickView} />
           </div>
           <NextRow mails={mails} working={counts.working} total={agents.length} onOpen={openMail} />
 
