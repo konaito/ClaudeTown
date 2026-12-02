@@ -18,6 +18,9 @@ const ACTIVE = import.meta.env.DEV;
 let cur: Flow | null = null;
 /** ターミナルの出力が画面に届いた回数（Rust から webview への IPC の回数）。bench.ts の cpu が1秒あたりに直す */
 export const perfCounters = { ipc: 0, bytes: 0, renderer: "", resizes: 0, lastResizeAt: 0 };
+/** Rust の命令を呼んだ回数（命令の名前ごと）。開発版だけで数える。bench.ts の views が、ビューの切り替えで端末や町の見張りを開き直していないかを見る（#343） */
+export const perfCalls: Record<string, number> = {};
+export function countCall(cmd: string) { if (import.meta.env.DEV) perfCalls[cmd] = (perfCalls[cmd] ?? 0) + 1; }
 /** 開いているターミナル（自動の計測 bench.ts が画面の中身を読む）。開発版だけで入れる */
 export const perfTerm: { current: import("@xterm/xterm").Terminal | null } = { current: null };
 let waiters: ((r: PerfResult) => void)[] = [];

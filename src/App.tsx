@@ -12,7 +12,6 @@ import { NewHousePane } from "./newHouse/NewHousePane";
 import { NewHousehold } from "./newHouse/NewHousehold";
 import { Credits } from "./credits/Credits";
 import { ICON, STROKE } from "./icons";
-import { groupSizeOf } from "./layout/params";
 import { useToasts } from "./hooks/useToasts";
 import { useTown } from "./hooks/useTown";
 import { usePanes } from "./hooks/usePanes";
@@ -26,8 +25,12 @@ import { useQueuedWatch } from "./hooks/useQueuedWatch";
 import { useRestoreNotice } from "./hooks/useRestoreNotice";
 import { supportFor } from "./session/SessionControls";
 import { useCcnReservations } from "./webReserve";
-import { Stage } from "./canvas/Stage";
-import { FamilyCanvas, Group, layoutOf } from "./canvas/FamilyCanvas";
+import { FamilyView } from "./views/FamilyView";
+import { LinearView } from "./views/LinearView";
+import { KanbanView } from "./views/KanbanView";
+import { ViewSwitcher } from "./views/ViewSwitcher";
+import { VIEWS, savedView, saveView, type ViewId } from "./views/view";
+import "./views/views.css";
 import { KillConfirm } from "./confirm/Confirm";
 import { killPlan } from "./killPlan";
 import { NextRow } from "./NextRow";
@@ -189,6 +192,13 @@ export default function App() {
   // 安定版の更新があるか（#295）。あれば歯車に点を付ける。開発版とブラウザ版では null のまま
   const [update, setUpdate] = useUpdateStatus(60_000);
   const updateDot = showDot(update);
+  // 中央のペインのビュー（#343）。最後に選んだものを次の起動でも出す。初めては Family
+  const [view, setView] = useState<ViewId>(savedView);
+  const pickView = useCallback((v: ViewId) => { setView(v); saveView(v); }, []);
+  const blank = useCallback(() => setSelected(null), []);
+  // Linear で畳んだ人。ビューを替えても残す（アプリを閉じたら忘れる）
+  const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(() => new Set());
+  const toggleFold = useCallback((id: string) => setCollapsed((s) => { const n = new Set(s); if (!n.delete(id)) n.add(id); return n; }), []);
 
   // メニューバー（#300）。押したら画面の既存の操作を呼ぶ。押せる・押せないは state で Rust に渡す（src/menu.ts、src-tauri/src/menu.rs）
   const [newReq, setNewReq] = useState(0);
@@ -247,7 +257,8 @@ export default function App() {
               </button>
               <h1>Claude Town</h1>
             </div>
-            <div className="top-mid" />
+            {/* ビューの切り替え（#343）。空いていた真ん中に置き、世帯の要約の行を #343 の前と同じ幅と高さに保つ */}
+            <div className="top-mid"><ViewSwitcher views={VIEWS} value={view} onChange={pickView} /></div>
             <div className="top-right">
               <button className="side-toggle set-gear" onClick={() => openSettings()} aria-label={updateDot ? "設定（更新がある）" : "設定"}
                 title={updateDot ? "設定（更新がある）" : "設定"} aria-haspopup="dialog">
@@ -278,22 +289,16 @@ export default function App() {
               <NewHousehold place={place} onCreated={newHousehold} onError={(m) => toast(m, true)} />
             </div>
           )}
-          <Stage zoom={zoom} onBlank={() => setSelected(null)} items={tree.families.map((f) => {
-            const r = layoutOf(f.all);
-            const size = groupSizeOf(r.metrics);
-            return {
-              id: f.root.id, ...size,
-              node: (
-                <Group root={f.root} count={f.all.length} size={size}
-                  hasNeeds={f.all.some((a) => NEEDS_YOU.includes(moodOf(a)))}>
-                  <FamilyCanvas all={f.all} result={r} selected={selected} onSelect={pick} onFocus={focus} />
-                </Group>
-              ),
-            };
-          })} />
+          {view === "family" && (
+            <FamilyView families={tree.families} zoom={zoom} selected={selected} onSelect={pick} onFocus={focus} onBlank={blank} />
+          )}
+          {view === "linear" && (
+            <LinearView tree={tree} collapsed={collapsed} onToggle={toggleFold} selected={selected} onSelect={pick} onFocus={focus} />
+          )}
+          {view === "kanban" && <KanbanView tree={tree} selected={selected} onSelect={pick} onFocus={focus} />}
 
           <div className="left-foot">
-            <div className="zoom">
+            <div className={`zoom${view === "family" ? "" : " off"}`} aria-hidden={view !== "family"}>
               <button onClick={zoomOut} aria-label="小さくする" title="小さくする"><Minus size={ICON.md} strokeWidth={STROKE} /></button>
               <button className="zval" onClick={zoomFit} title="全体が入る大きさにする">
                 {zoom === "fit" ? "全体" : `${Math.round(zoom * 100)}%`}

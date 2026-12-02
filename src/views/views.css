@@ -1,0 +1,18 @@
+/* 中央のペインのビューの切り替え（#343）。色と角丸は App.css の変数と .side-toggle に合わせる */
+/* ヘッダーの真ん中に置く。高さはヘッダーのボタン（30px）より低くし、ヘッダーの高さを #343 の前と同じにする */
+.vs { display: inline-flex; align-items: center; gap: 2px; height: 26px; padding: 1px; box-sizing: border-box; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); }
+.vs-btn { display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 0 8px; border-radius: 6px; font-size: 12px; color: var(--sub); background: transparent; }
+.vs-btn:hover { color: var(--ink); }
+.vs-btn.on { color: var(--ink); background: var(--muted); font-weight: 600; }
+.vs-btn:focus-visible { outline: 2px solid var(--sel); outline-offset: 1px; }
+/* Family の町はズームのボタンを使うが、ほかのビューは使わない。足元の高さを変えないよう、場所は残して隠す */
+.zoom.off { visibility: hidden; }
+
+/* Linear の行と Kanban のカードの中の、閉じるなどのボタン（CardActions の place="row"）。出す場所と出し入れはそれぞれの CSS で決める */
+.card-acts.in-row {
+  --ca-size: 24px; right: 8px; top: 50%; bottom: auto; transform: translateY(-50%); gap: 4px;
+  padding-left: 8px; background: inherit;
+}
+.card-acts.in-row .card-act { box-shadow: none; border-width: 1px; }
+/* Linear と Kanban で閉じた人は、薄くして消す（演出の時間は Family と同じ 1.15 秒） */
+@keyframes view-out { 0%, 60% { opacity: 1; } 100% { opacity: 0; } }

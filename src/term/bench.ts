@@ -18,12 +18,16 @@
 //   wait（ms）たったら post を書く。CPU とメモリは外から ps で測る。測っている間は、ここでは何も回さない。
 //   外から回すのは scripts/bench.ts（合成の ~/.claude で町を作る、#187）。terminal は ?sid= が無ければ ?cwd= に新しい世帯を立て
 //   （FC_CLAUDE_BIN の代役が決まった出力を流す）、そのターミナルを開く。startup は idle と同じで、起動の時刻だけを使う（#187）
+// - views: 中央のペインのビュー（#343）の切り替えで、セッションと端末が作り直されないかを見る。?cwd= があればそこに新しい世帯を立てて端末を開き、
+//   切り替えのボタン（.vs-btn）を ?rounds=（既定 3）周押す。1回ごとに、画面に出た人の id の集合、開いている端末の xterm が同じものか、
+//   押した間に呼んだ Rust の命令の数（term_open、create_session など）を記録する。?shots=<ms> なら各ビューでその時間止まり、外から撮れるようにする。
+//   ?end=<ビュー> で最後にそのビューを選んで終わる（次の起動で戻るかを ?probe=1 の起動で見る。probe は戻ったビューを記録するだけ）
 // 結果は perf.ts が1回ごとに perf_log に書く。作るセッションには name に bench-ct-term を付ける。
 // 引数は URL（?bench=…）か、環境変数 VITE_FC_BENCH（"bench=scene&scene=idle" の形）で渡す。
 // 環境変数なら devUrl を変えずに済むので、場面ごとに Rust を組み直さない（devUrl は Rust に埋め込まれる）
 import { useEffect, useRef } from "react";
 import { call } from "../bridge";
-import { perfCounters, perfNext, perfTerm, perfWaitingPrompt } from "./perf";
+import { perfCalls, perfCounters, perfNext, perfTerm, perfWaitingPrompt } from "./perf";
 import { measureScene } from "./sceneWindow";
 
 const fromEnv = import.meta.env.DEV ? (import.meta.env.VITE_FC_BENCH as string | undefined) : undefined;
@@ -74,6 +78,10 @@ async function run(h: () => { select: (id: string | null) => void; focusId: (id:
   const log = (o: object) => call("perf_log", { line: JSON.stringify({ bench: mode, ...o }) });
   await sleep(3000);
   try {
+    if (mode === "views") {
+      await runViews(h, log, mine);
+      return;
+    }
     if (mode === "scene") {
       const scene = params.get("scene") ?? "idle";
       const sid = params.get("sid") ?? "";
@@ -384,6 +392,62 @@ async function run(h: () => { select: (id: string | null) => void; focusId: (id:
     for (const id of mine) await call("stop_session", { sessionId: id }).catch(() => {});
     await log({ done: true, stopped: mine });
   }
+}
+
+/** 画面に出ている人の id（Family のカード、Linear の行、Kanban のカードの data-aid）。数と、並びによらない指紋 */
+function shownIds() {
+  const ids = [...new Set([...document.querySelectorAll("[data-aid]")].map((e) => e.getAttribute("data-aid") ?? ""))].sort();
+  let h = 0;
+  for (const c of ids.join(",")) h = (Math.imul(h, 31) + c.charCodeAt(0)) | 0;
+  return { n: ids.length, hash: h >>> 0 };
+}
+
+/** いま出ているビュー。選んでいるボタンと、中央のペインにある容れ物の両方を見る */
+function shownView() {
+  const on = document.querySelector<HTMLElement>(".vs-btn.on")?.dataset.view ?? null;
+  const dom = document.querySelector(".view-family") ? "family" : document.querySelector(".lv") ? "linear" : document.querySelector(".kb") ? "kanban" : null;
+  return { on, dom, saved: localStorage.getItem("claude-town.view") };
+}
+
+/** views のモード（#343）。上の説明を見る */
+async function runViews(h: () => { select: (id: string | null) => void; focusId: (id: string) => void }, log: (o: object) => Promise<unknown>, mine: string[]) {
+  if (params.get("probe")) { await log({ probe: true, ...shownView(), ids: shownIds() }); return; }
+  // Rust の命令の数（perf.ts の perfCalls。bridge の call、端末の term_open と term_close、町の見張りの town_watch が数える）
+  const ipc = perfCalls;
+  const town = async () => (await call<{ agents: { id: string }[] }>("snapshot")).agents.map((a) => a.id).sort();
+  const cwd = params.get("cwd");
+  let sid: string | null = null;
+  if (cwd) {
+    const r = await call<{ id: string }>("create_session", { cwd, name: benchName(), cols: 120, rows: 40 });
+    mine.push(r.id);
+    sid = r.id;
+    for (let k = 0; k < 40 && !perfTerm.current; k++) { h().focusId(sid); await sleep(500); }
+    await sleep(3000);
+  }
+  const term0 = perfTerm.current;
+  const before = await town();
+  const click = (v: string) => document.querySelector<HTMLButtonElement>(`.vs-btn[data-view="${v}"]`)?.click();
+  const snap0 = { ...ipc };
+  await log({ start: true, sid, term: !!term0, rustAgents: before.length, ...shownView(), ids: shownIds(), ipc: snap0 });
+  const shots = Number(params.get("shots") ?? 0);
+  const rounds = Number(params.get("rounds") ?? 3);
+  let step = 0;
+  for (let r = 0; r < rounds; r++) {
+    for (const v of ["linear", "kanban", "family"]) {
+      const was = { ...ipc };
+      click(v);
+      await sleep(1500);
+      const d: Record<string, number> = {};
+      for (const k of Object.keys(ipc)) if (ipc[k] !== (was[k] ?? 0)) d[k] = ipc[k] - (was[k] ?? 0);
+      await log({ step: ++step, want: v, ...shownView(), ids: shownIds(), termSame: perfTerm.current === term0, selected: document.querySelector(".lr.sel, .kc.sel, .fnode.open")?.getAttribute("data-aid") ?? document.querySelector(".fnode.open [data-aid]")?.getAttribute("data-aid") ?? null, ipcDelta: d });
+      if (shots && r === 0) { await log({ shot: v }); await sleep(shots); }
+    }
+  }
+  const after = await town();
+  await log({ end: true, rustAgentsBefore: before.length, rustAgentsAfter: after.length, sameAgents: before.join() === after.join(), termSame: perfTerm.current === term0,
+    ipcTotal: Object.fromEntries(Object.keys(ipc).map((k) => [k, ipc[k] - (snap0[k] ?? 0)])) });
+  const end = params.get("end");
+  if (end) { click(end); await sleep(800); await log({ endView: shownView() }); }
 }
 
 /** 画面に見えている行のうち、横線（─ が10個以上続く行）の長さと、前の行の折り返しの続きになっている横線の数 */
