@@ -7,3 +7,12 @@
 .vs-btn:focus-visible { outline: 2px solid var(--sel); outline-offset: 1px; }
 /* Family の町はズームのボタンを使うが、ほかのビューは使わない。足元の高さを変えないよう、場所は残して隠す */
 .zoom.off { visibility: hidden; }
+
+/* Linear の行と Kanban のカードの中の、閉じるなどのボタン（CardActions の place="row"）。出す場所と出し入れはそれぞれの CSS で決める */
+.card-acts.in-row {
+  --ca-size: 24px; right: 8px; top: 50%; bottom: auto; transform: translateY(-50%); gap: 4px;
+  padding-left: 8px; background: inherit;
+}
+.card-acts.in-row .card-act { box-shadow: none; border-width: 1px; }
+/* Linear と Kanban で閉じた人は、薄くして消す（演出の時間は Family と同じ 1.15 秒） */
+@keyframes view-out { 0%, 60% { opacity: 1; } 100% { opacity: 0; } }

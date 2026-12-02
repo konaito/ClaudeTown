@@ -46,18 +46,12 @@
 .lr-letter { position: absolute; top: 50%; left: calc(var(--lr-pad) + 20px + var(--depth) * var(--lr-indent) + 12px); width: 16px; height: 16px; transform: translateY(-90%); pointer-events: none; }
 
 /* 閉じるなどのボタン。乗せたとき、キーボードで入ったとき、選んだ行にだけ、右の2列の上に出す */
-.card-acts.in-row {
-  --ca-size: 24px; right: 8px; top: 50%; bottom: auto; transform: translateY(-50%); gap: 4px;
-  padding-left: 8px; background: inherit;
-}
 .lr .card-acts.in-row { background: var(--muted); }
 .lr.sel .card-acts.in-row { background: var(--picked-bg); }
-.card-acts.in-row .card-act { box-shadow: none; border-width: 1px; }
 .lr:hover .card-acts.in-row, .lr:focus-within .card-acts.in-row { opacity: 1; pointer-events: auto; }
 
 /* 閉じたときは、行ごと薄くして消す（演出の時間は Family と同じ 1.15 秒） */
-.lr.dying { animation: lr-out 1.15s var(--kd) forwards; pointer-events: none; }
-@keyframes lr-out { 0%, 60% { opacity: 1; } 100% { opacity: 0; } }
+.lr.dying { animation: view-out 1.15s var(--kd) forwards; pointer-events: none; }
 
 /* 中央のペインが細いときは、補足から順に省く（時刻、配下の数、作業の文の順） */
 @container (max-width: 560px) {
