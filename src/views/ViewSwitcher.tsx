@@ -12,12 +12,12 @@ const VIEW_ICON: Record<ViewId, LucideIcon> = { family: Network, linear: List, k
 export function ViewSwitcher({ views, value, onChange }: { views: readonly ViewId[]; value: ViewId; onChange: (v: ViewId) => void }) {
   if (views.length < 2) return null;
   return (
-    <div className="vs" role="radiogroup" aria-label="表示">
+    <div className="vs" role="group" aria-label="表示の切り替え">
       {views.map((v) => {
         const I = VIEW_ICON[v];
         const on = v === value;
         return (
-          <button key={v} type="button" role="radio" aria-checked={on} className={`vs-btn${on ? " on" : ""}`} data-view={v}
+          <button key={v} type="button" aria-pressed={on} className={`vs-btn${on ? " on" : ""}`} data-view={v}
             title={`${VIEW_LABEL[v]} で表示する`} onClick={() => onChange(v)}>
             <I size={ICON.sm} strokeWidth={STROKE} aria-hidden />{VIEW_LABEL[v]}
           </button>
