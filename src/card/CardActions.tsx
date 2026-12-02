@@ -30,9 +30,10 @@ const CARD_ACT_FLASH_MS = 700;
  * カードの右下のボタン（#63）。並びと送る文は CARD_ACTIONS で決める。出し入れは CSS（.fnode:hover と .fnode.open）で行い、描き直さない。
  * 押してもカードの選択や右パネルの切り替えが起きないよう、クリックはここで止める。
  * place が head なら、右パネルの見出しに、いつも見える形で並べる（動きはカードと同じ）。
+ * place が row なら、Linear と Kanban のビュー（#343）の行やカードの中に並べる。出し入れはそれぞれの CSS で行う。
  * ボタンに乗せたときの説明は title で出す（WebView の標準のツールチップ）。押せるときは何をするか、押せないときは押せない理由を書く
  */
-export const CardActions = memo(function CardActions({ agent, place = "card" }: { agent: Agent; place?: "card" | "head" }) {
+export const CardActions = memo(function CardActions({ agent, place = "card" }: { agent: Agent; place?: "card" | "head" | "row" }) {
   const kill = useContext(KillCtx);
   const restart = useContext(RestartCtx);
   const send = useContext(SendCtx);
@@ -57,7 +58,7 @@ export const CardActions = memo(function CardActions({ agent, place = "card" }: 
     timer.current = setTimeout(() => setFlash(null), CARD_ACT_FLASH_MS);
   };
   return (
-    <div className={`card-acts ${place === "head" ? "in-head" : CARD_ACTIONS_ALWAYS ? "always" : ""}`}
+    <div className={`card-acts ${place === "head" ? "in-head" : place === "row" ? "in-row" : CARD_ACTIONS_ALWAYS ? "always" : ""}`}
       onClick={(e) => e.stopPropagation()} onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); }}>
       {CARD_ACTIONS.map((act) => {
         const off = act.kind === "kill" ? !canStop : act.kind === "restart" ? !canRestart : !canSend;

@@ -5,7 +5,7 @@
 export type ViewId = "family" | "linear" | "kanban";
 
 /** 切り替えに並べる順。ここに無いビューは選べない（保存した値も family に戻す） */
-export const VIEWS: ViewId[] = ["family"];
+export const VIEWS: ViewId[] = ["family", "linear"];
 
 export const VIEW_LABEL: Record<ViewId, string> = { family: "Family", linear: "Linear", kanban: "Kanban" };
 

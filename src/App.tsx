@@ -26,6 +26,7 @@ import { useRestoreNotice } from "./hooks/useRestoreNotice";
 import { supportFor } from "./session/SessionControls";
 import { useCcnReservations } from "./webReserve";
 import { FamilyView } from "./views/FamilyView";
+import { LinearView } from "./views/LinearView";
 import { ViewSwitcher } from "./views/ViewSwitcher";
 import { VIEWS, savedView, saveView, type ViewId } from "./views/view";
 import "./views/views.css";
@@ -194,6 +195,9 @@ export default function App() {
   const [view, setView] = useState<ViewId>(savedView);
   const pickView = useCallback((v: ViewId) => { setView(v); saveView(v); }, []);
   const blank = useCallback(() => setSelected(null), []);
+  // Linear で畳んだ人。ビューを替えても残す（アプリを閉じたら忘れる）
+  const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(() => new Set());
+  const toggleFold = useCallback((id: string) => setCollapsed((s) => { const n = new Set(s); if (!n.delete(id)) n.add(id); return n; }), []);
 
   // メニューバー（#300）。押したら画面の既存の操作を呼ぶ。押せる・押せないは state で Rust に渡す（src/menu.ts、src-tauri/src/menu.rs）
   const [newReq, setNewReq] = useState(0);
@@ -286,6 +290,9 @@ export default function App() {
           )}
           {view === "family" && (
             <FamilyView families={tree.families} zoom={zoom} selected={selected} onSelect={pick} onFocus={focus} onBlank={blank} />
+          )}
+          {view === "linear" && (
+            <LinearView tree={tree} collapsed={collapsed} onToggle={toggleFold} selected={selected} onSelect={pick} onFocus={focus} />
           )}
 
           <div className="left-foot">
