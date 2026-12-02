@@ -84,11 +84,13 @@ const KanbanCard = memo(function KanbanCard({ item, selected, dying, letter, onS
         <span className="kc-top">
           <span className="kc-av"><Avatar pick={a.avatar} seed={a.id} mood={mood} role={roleOf(depth)} size={32} dead={dying !== undefined} /></span>
           <span className="kc-name">{a.name}</span>
+          {/* あなたの番の列には承認待ちと返事待ちが混ざるので、どちらかを札で分ける */}
+          {needs && <span className={`kc-state st-${mood}`}>{label}</span>}
           <span className="kc-time" title={since?.what}>{since ? <Since at={since.at} /> : null}</span>
         </span>
         <span className="kc-task">{task}</span>
-        {/* 人の番なら、何を待っているか（承認する道具か、返事の中身）を先に出す。作業中ならいま使っている道具 */}
-        {(needs || mood === "working") && now && <span className={`kc-why st-${mood}`}>{needs ? `${label}: ` : ""}{now}</span>}
+        {/* 人の番なら、何を待っているか（hook が書いた承認する道具か、返事の1行目）を出す。作業中ならいま使っている道具 */}
+        {(needs || mood === "working") && now && <span className={`kc-why st-${mood}`}>{now}</span>}
         <span className="kc-house">{parent ? `${house} › ${parent}の子` : `${house}の親`}{a.booting ? " · 起動中" : ""}</span>
       </button>
       {letter && <img className="kc-letter" src={LETTER_IMG} alt="お手紙が届いた" title="お手紙が届いた" />}
