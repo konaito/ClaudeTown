@@ -27,6 +27,7 @@ import { supportFor } from "./session/SessionControls";
 import { useCcnReservations } from "./webReserve";
 import { FamilyView } from "./views/FamilyView";
 import { LinearView } from "./views/LinearView";
+import { KanbanView } from "./views/KanbanView";
 import { ViewSwitcher } from "./views/ViewSwitcher";
 import { VIEWS, savedView, saveView, type ViewId } from "./views/view";
 import "./views/views.css";
@@ -294,6 +295,7 @@ export default function App() {
           {view === "linear" && (
             <LinearView tree={tree} collapsed={collapsed} onToggle={toggleFold} selected={selected} onSelect={pick} onFocus={focus} />
           )}
+          {view === "kanban" && <KanbanView tree={tree} selected={selected} onSelect={pick} onFocus={focus} />}
 
           <div className="left-foot">
             <div className={`zoom${view === "family" ? "" : " off"}`} aria-hidden={view !== "family"}>
