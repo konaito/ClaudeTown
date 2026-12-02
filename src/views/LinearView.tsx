@@ -1,6 +1,6 @@
 import { memo, useContext, useMemo } from "react";
 import { ChevronDown, ChevronRight } from "lucide-react";
-import { type Agent, accountText, moodOf, nowOf, statusLabel, taskOf } from "../model";
+import { type Agent, type Mood, accountText, moodOf, nowOf, statusLabel, taskOf } from "../model";
 import { Avatar, roleOf } from "../kid/Avatar";
 import { CardActions } from "../card/CardActions";
 import { KillCtx, LetterCtx } from "../contexts";
@@ -16,7 +16,7 @@ type Tree = Parameters<typeof flatRows>[0];
 
 /**
  * Linear のビュー（#343）。町の全員を、親子をインデントだけで表した1本の一覧にする。世帯の枠、カード、つなぎ線は使わない。
- * 行を押すとチャット、右クリックで端末（Family のカードと同じ）。閉じるなどのボタンは、乗せたときと選んだ行にだけ出す。
+ * 行を押すとチャット、右クリックで端末（Family のカードと同じ）。閉じるなどのボタンは、乗せたときとキーボードで入ったときにだけ出す。
  * 行は agent のオブジェクトが同じなら描き直さない（reuseSnap が変わらない人を使い回す）
  */
 export function LinearView({ tree, collapsed, onToggle, selected, onSelect, onFocus }: {
@@ -37,6 +37,16 @@ export function LinearView({ tree, collapsed, onToggle, selected, onSelect, onFo
       </div>
     </ScrollEdgeGradient>
   );
+}
+
+/**
+ * 作業の題の欄の文。承認待ちは何を承認するか（hook が needs に「承認待ち: 道具」と書く）、返事待ちは問いと返事の1行目、
+ * 作業中は題だけ（使っている道具は title で見る）、完了と待機は題と最後の返事の1行目
+ */
+function line(mood: Mood, task: string, now: string | null): string {
+  if (mood === "approval") return now ?? task;
+  if (mood === "working" || !now) return task;
+  return `${task} · ${now}`;
 }
 
 const subKey = (s: Sub | null) => (s ? `${s.total}/${s.working}/${s.needs}` : "");
@@ -69,7 +79,7 @@ const LinearRow = memo(function LinearRow({ row, open, selected, dying, letter, 
         <span className="lr-av"><Avatar pick={a.avatar} seed={a.id} mood={mood} role={roleOf(depth)} size={24} dead={dying !== undefined} /></span>
         <i className={`dot st-${mood}`} aria-hidden />
         <span className="lr-name">{a.name}</span>
-        <span className="lr-task">{now && mood !== "working" ? `${task} · ${now}` : task}</span>
+        <span className="lr-task">{line(mood, task, now)}</span>
         {/* 畳んだときだけ、配下の数を出す。親自身の様子（右の列）とは分けて書く。列の位置がずれないよう、空でも置く */}
         <span className="lr-sub" title={sub ? `配下 ${sub.total}人（作業中 ${sub.working}人、あなたの番 ${sub.needs}人）` : undefined}>
           {sub && <>

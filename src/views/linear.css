@@ -45,7 +45,7 @@
 
 .lr-letter { position: absolute; top: 50%; left: calc(var(--lr-pad) + 20px + var(--depth) * var(--lr-indent) + 12px); width: 16px; height: 16px; transform: translateY(-90%); pointer-events: none; }
 
-/* 閉じるなどのボタン。乗せたとき、キーボードで入ったとき、選んだ行にだけ、右の2列の上に出す */
+/* 閉じるなどのボタン。乗せたときとキーボードで入ったときにだけ、右の2列の上に出す */
 .lr .card-acts.in-row { background: var(--muted); }
 .lr.sel .card-acts.in-row { background: var(--picked-bg); }
 .lr:hover .card-acts.in-row, .lr:focus-within .card-acts.in-row { opacity: 1; pointer-events: auto; }

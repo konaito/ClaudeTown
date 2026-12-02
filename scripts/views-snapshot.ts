@@ -40,8 +40,9 @@ for (let i = 0; i < total; i++) {
     report: {
       phase, asked: task, doing: state === "running" ? DOING[i % DOING.length] : null,
       said: phase === "needs_you" ? "どちらの案で進めるか決めてほしい" : "終わった",
-      needs: state === "waiting_permission" ? `Bash: rm -rf /tmp/views-town/${i}` : phase === "needs_you" ? "案 A と案 B のどちらにするか" : null,
-      next: null, turn_started_at: state === "running" ? now - ((i * 53) % 1200) * 1000 : undefined,
+      // hook（hooks/fc-report.py）と同じ書き方。承認は「承認待ち: 道具」、Stop の問いかけは「質問に答えてほしい」と next に問い
+      needs: state === "waiting_permission" ? `承認待ち: Bash: rm -rf /tmp/views-town/${i}` : phase === "needs_you" ? "質問に答えてほしい" : null,
+      next: phase === "needs_you" && state !== "waiting_permission" ? "案 A と案 B のどちらにするか" : null, turn_started_at: state === "running" ? now - ((i * 53) % 1200) * 1000 : undefined,
       updated_at: now - ((i * 41) % 3000) * 1000,
       pending: state === "waiting_permission" ? { tool: "Bash", summary: `rm -rf /tmp/views-town/${i}`, detail: "" } : null,
     },
