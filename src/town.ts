@@ -3,6 +3,7 @@
 // どちらも、ウィンドウが見えていない間は止め、見えたらすぐ1回取り直す（#6）。
 import { Channel, invoke } from "@tauri-apps/api/core";
 import { call } from "./bridge";
+import { countCall } from "./term/perf";
 import type { Snapshot } from "./model";
 import { isVisible, onVisibleChange, pollWhileVisible } from "./visible";
 
@@ -28,12 +29,14 @@ export function watchTown(on: (s: Snapshot) => void, fail: (msg: string) => void
   const start = () => {
     if (gen) return;
     const ch = new Channel<Snapshot>((s) => { if (open) on(s); });
+    countCall("town_watch");
     gen = invoke<number>("town_watch", { onEvent: ch });
     gen.catch((e) => { gen = null; if (open) fail(String(e)); });
   };
   const stop = () => {
     const g = gen;
     gen = null;
+    countCall("town_unwatch");
     g?.then((generation) => invoke("town_unwatch", { generation })).catch(() => {});
   };
   if (isVisible()) start();

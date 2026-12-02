@@ -27,7 +27,7 @@
 // 環境変数なら devUrl を変えずに済むので、場面ごとに Rust を組み直さない（devUrl は Rust に埋め込まれる）
 import { useEffect, useRef } from "react";
 import { call } from "../bridge";
-import { perfCounters, perfNext, perfTerm, perfWaitingPrompt } from "./perf";
+import { perfCalls, perfCounters, perfNext, perfTerm, perfWaitingPrompt } from "./perf";
 import { measureScene } from "./sceneWindow";
 
 const fromEnv = import.meta.env.DEV ? (import.meta.env.VITE_FC_BENCH as string | undefined) : undefined;
@@ -412,10 +412,8 @@ function shownView() {
 /** views のモード（#343）。上の説明を見る */
 async function runViews(h: () => { select: (id: string | null) => void; focusId: (id: string) => void }, log: (o: object) => Promise<unknown>, mine: string[]) {
   if (params.get("probe")) { await log({ probe: true, ...shownView(), ids: shownIds() }); return; }
-  // Rust の命令の数を数える。@tauri-apps/api の invoke は呼ぶたびに window.__TAURI_INTERNALS__.invoke を読む
-  const ipc: Record<string, number> = {};
-  const inner = (window as unknown as { __TAURI_INTERNALS__?: { invoke: (cmd: string, ...rest: unknown[]) => unknown } }).__TAURI_INTERNALS__;
-  if (inner) { const orig = inner.invoke.bind(inner); inner.invoke = (cmd, ...rest) => { ipc[cmd] = (ipc[cmd] ?? 0) + 1; return orig(cmd, ...rest); }; }
+  // Rust の命令の数（perf.ts の perfCalls。bridge の call、端末の term_open と term_close、町の見張りの town_watch が数える）
+  const ipc = perfCalls;
   const town = async () => (await call<{ agents: { id: string }[] }>("snapshot")).agents.map((a) => a.id).sort();
   const cwd = params.get("cwd");
   let sid: string | null = null;

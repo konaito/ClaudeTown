@@ -5,7 +5,7 @@
 import { Channel, invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
-import { perfCounters } from "./term/perf";
+import { countCall, perfCounters } from "./term/perf";
 import { deltaOf } from "./conv";
 import { answerPermission } from "./webPerm";
 import { newConvState, readConversation, type ConvState } from "./webConv";
@@ -129,7 +129,7 @@ async function webCall<T>(cmd: string, a: Record<string, unknown> = {}): Promise
 }
 
 export async function call<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
-  if (inTauri) return invoke<T>(cmd, args);
+  if (inTauri) { countCall(cmd); return invoke<T>(cmd, args); }
   if (WEB) return webCall<T>(cmd, args);
   if (cmd === "snapshot") {
     const r = await fetch("/dev-snapshot.json", { cache: "no-store" });
@@ -203,8 +203,9 @@ export async function openTerminal(sessionId: string, on: (e: TermEvent) => void
       perfCounters.bytes += m.data?.s?.length ?? 0;
       if (open) on({ id: sessionId, ev: m.ev, data: m.data });
     });
+    countCall("term_open");
     const generation = await invoke<number>("term_open", { sessionId, onEvent: ch });
-    return () => { open = false; invoke("term_close", { sessionId, generation }).catch(() => {}); };
+    return () => { open = false; countCall("term_close"); invoke("term_close", { sessionId, generation }).catch(() => {}); };
   }
   if (WEB) {
     const es = new EventSource(`${API}/sessions/${sessionId}/terminal`);
