@@ -616,7 +616,7 @@ fn marked(row: Option<&Value>, hooked: bool) -> bool {
 /// 起動の印を初めて見た時刻。セッションごとに、どの起動（started_at）で見たかと一緒に覚える
 static FIRST_SEEN: Mutex<Option<HashMap<String, (u64, u64)>>> = Mutex::new(None);
 
-fn first_seen(session_id: &str, started_at: u64, now_ms: u64) -> Option<u64> {
+pub(crate) fn first_seen(session_id: &str, started_at: u64, now_ms: u64) -> Option<u64> {
     let mut g = FIRST_SEEN.lock().unwrap_or_else(|e| e.into_inner());
     let m = g.get_or_insert_with(HashMap::new);
     match m.get(session_id) {

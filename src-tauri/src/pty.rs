@@ -23,7 +23,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 /// replay のために持つ出力の末尾の長さ
-const KEEP_BYTES: usize = 1 << 20;
+pub(crate) const KEEP_BYTES: usize = 1 << 20;
 
 /// 画面へ送るもの。Text は出力（data）の文字列で、まとめて送る。Event は size、replay、exit、error などで、たまった出力を先に送ってから送る
 pub enum TermOut {
@@ -79,31 +79,38 @@ pub fn owns(id: &str) -> bool {
 /// 今の id（cur）は外さない。起動の直後や、claude を子として立てる launcher では、一覧の pid が台帳の pid と合わないことがあるため
 pub fn note_ids(rows: &[(String, u32)]) {
     let changed = with(|m| {
-        let mut changed = false;
-        for (id, pid) in rows {
-            if let Some(p) = m.get_mut(pid) {
-                if !p.ids.contains(id) {
-                    p.ids.push(id.clone());
-                }
-                if p.cur != *id {
-                    p.cur = id.clone();
-                    changed = true;
-                }
-            }
-        }
-        // cur を全部の行で決めてから外す（同じ回の一覧で /clear の後の id がまだ後ろにあっても、前の id を外せるように）
-        for (id, pid) in rows {
-            for p in m.values_mut() {
-                if p.pid != *pid && p.cur != *id && p.ids.len() > 1 {
-                    p.ids.retain(|x| x != id);
-                }
-            }
-        }
-        changed
+        let mut procs: Vec<(u32, &mut Vec<String>, &mut String)> = m.values_mut().map(|p| (p.pid, &mut p.ids, &mut p.cur)).collect();
+        note_rows(&mut procs, rows)
     });
     if changed {
         persist();
     }
+}
+
+/// note_ids の中身。台帳の各端末の (pid, ids, cur) に一覧の行を当て、cur が変わったら true。
+/// 台帳の錠と PTY から切り離し、試験で端末を立てずに呼べるようにしてある（#352、src-tauri/src/invariants/pty_ops.rs）
+pub(crate) fn note_rows(procs: &mut [(u32, &mut Vec<String>, &mut String)], rows: &[(String, u32)]) -> bool {
+    let mut changed = false;
+    for (id, pid) in rows {
+        if let Some((_, ids, cur)) = procs.iter_mut().find(|(p, _, _)| p == pid) {
+            if !ids.contains(id) {
+                ids.push(id.clone());
+            }
+            if **cur != *id {
+                **cur = id.clone();
+                changed = true;
+            }
+        }
+    }
+    // cur を全部の行で決めてから外す（同じ回の一覧で /clear の後の id がまだ後ろにあっても、前の id を外せるように）
+    for (id, pid) in rows {
+        for (p, ids, cur) in procs.iter_mut() {
+            if *p != *pid && **cur != *id && ids.len() > 1 {
+                ids.retain(|x| x != id);
+            }
+        }
+    }
+    changed
 }
 
 /// 台帳の1件の要約（一覧に足す行を作るため）
@@ -513,12 +520,8 @@ fn read_loop(pid: u32, mut reader: Box<dyn Read + Send>) {
         let bytes = &buf[..n];
         let alive = with(|m| {
             let Some(p) = m.get_mut(&pid) else { return false };
-            p.out.extend_from_slice(bytes);
+            keep_tail(&mut p.out, bytes, KEEP_BYTES);
             p.screen.process(bytes);
-            if p.out.len() > KEEP_BYTES {
-                let cut = p.out.len() - KEEP_BYTES;
-                p.out.drain(..cut);
-            }
             if let Some((_, tx)) = &p.sub {
                 let s = utf8_stream(&mut p.carry, bytes);
                 if tx.send(TermOut::Text(s)).is_err() {
@@ -530,6 +533,15 @@ fn read_loop(pid: u32, mut reader: Box<dyn Read + Send>) {
         if !alive {
             return;
         }
+    }
+}
+
+/// 出力の末尾を keep バイトまで持つ（read_loop の中身。試験のために切り出してある、#352）
+pub(crate) fn keep_tail(out: &mut Vec<u8>, bytes: &[u8], keep: usize) {
+    out.extend_from_slice(bytes);
+    if out.len() > keep {
+        let cut = out.len() - keep;
+        out.drain(..cut);
     }
 }
 
@@ -557,7 +569,7 @@ pub fn utf8_stream(carry: &mut Vec<u8>, bytes: &[u8]) -> String {
 }
 
 /// replay に使う、持っている出力。先頭が文字の途中（切り詰めた後）なら、次の文字の頭まで飛ばす
-fn replay_text(out: &[u8]) -> String {
+pub(crate) fn replay_text(out: &[u8]) -> String {
     let start = out.iter().position(|b| (b & 0xC0) != 0x80).unwrap_or(out.len());
     String::from_utf8_lossy(&out[start..]).into_owned()
 }
@@ -684,7 +696,7 @@ pub fn unsubscribe(id: &str, generation: Option<u64>) {
     });
 }
 
-fn new_screen(cols: u16, rows: u16) -> vt100::Parser {
+pub(crate) fn new_screen(cols: u16, rows: u16) -> vt100::Parser {
     let nz = |v: u16, d: u16| std::num::NonZeroU16::new(v).unwrap_or(std::num::NonZeroU16::new(d).expect("0 ではない"));
     vt100::Parser::new(nz(rows, 24), nz(cols, 80), 0)
 }
@@ -862,6 +874,19 @@ fn alive(pid: u32) -> bool {
         return false;
     }
     unsafe { libc::kill(pid as i32, 0) == 0 }
+}
+
+/// 試験で開いた台帳を閉じる（#352 の invariants/pty_ops.rs）。BIN_LOCK の中で呼ぶ
+#[cfg(test)]
+pub(crate) fn close_ledger_for_test() {
+    *LEDGER.lock().unwrap_or_else(|e| e.into_inner()) = None;
+    SHUTTING.store(false, Ordering::SeqCst);
+}
+
+/// kill_all の前半（台帳に書かなくする）だけを試験から呼ぶ（#352）。close_ledger_for_test で戻す。BIN_LOCK の中で呼ぶ
+#[cfg(test)]
+pub(crate) fn begin_shutdown_for_test() {
+    begin_shutdown();
 }
 
 /// FC_CLAUDE_BIN を書き換えて代役を立てる試験の錠（環境変数はプロセスで1つなので、立てる間だけ持つ）

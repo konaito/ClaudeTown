@@ -89,7 +89,7 @@ fn file_name(now: SystemTime, rand: u16) -> String {
 }
 
 /// 1970-01-01 からの日数を年月日にする（Howard Hinnant の civil_from_days）
-fn civil(days: u64) -> (i64, u32, u32) {
+pub(crate) fn civil(days: u64) -> (i64, u32, u32) {
     let z = days as i64 + 719468;
     let era = z.div_euclid(146097);
     let doe = z - era * 146097;
