@@ -1497,3 +1497,5 @@ mod real_image {
         assert_eq!(kinds.iter().filter(|k| *k == "image").count(), want, "user の行の image の数");
     }
 }
+
+#[cfg(test)] mod prop_regress;

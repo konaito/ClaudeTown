@@ -38,6 +38,7 @@
     "@vite-pwa/assets-generator": "^2.0.0",
     "@vitejs/plugin-react": "^6.0.2",
     "@xterm/headless": "6.0.0",
+    "fast-check": "4.11.0",
     "omggif": "1.0.10",
     "pngjs": "7.0.0",
     "typescript": "~6.0.3",
