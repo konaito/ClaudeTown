@@ -22,6 +22,8 @@
 //   切り替えのボタン（.vs-btn）を ?rounds=（既定 3）周押す。1回ごとに、画面に出た人の id の集合、開いている端末の xterm が同じものか、
 //   押した間に呼んだ Rust の命令の数（term_open、create_session など）を記録する。?shots=<ms> なら各ビューでその時間止まり、外から撮れるようにする。
 //   ?end=<ビュー> で最後にそのビューを選んで終わる（次の起動で戻るかを ?probe=1 の起動で見る。probe は戻ったビューを記録するだけ）
+// - latency: 操作の反応（#349）。町のカードを押す、パネルとタブの切り替え、/ の補完、チャットの送信を、DOM の出来事で起こして画面に出るまでを測る。
+//   ?cwd= に代役の claude の世帯を立て、?talk= に長い会話の子の id、?n= に周回の数。中身は src/term/latency.ts
 // 結果は perf.ts が1回ごとに perf_log に書く。作るセッションには name に bench-ct-term を付ける。
 // 引数は URL（?bench=…）か、環境変数 VITE_FC_BENCH（"bench=scene&scene=idle" の形）で渡す。
 // 環境変数なら devUrl を変えずに済むので、場面ごとに Rust を組み直さない（devUrl は Rust に埋め込まれる）
@@ -29,6 +31,7 @@ import { useEffect, useRef } from "react";
 import { call } from "../bridge";
 import { perfCalls, perfCounters, perfNext, perfTerm, perfWaitingPrompt } from "./perf";
 import { measureScene } from "./sceneWindow";
+import { runLatency, startChat } from "./latency";
 
 const fromEnv = import.meta.env.DEV ? (import.meta.env.VITE_FC_BENCH as string | undefined) : undefined;
 /** 計測の引数。開発版だけで読む */
@@ -78,6 +81,14 @@ async function run(h: () => { select: (id: string | null) => void; focusId: (id:
   const log = (o: object) => call("perf_log", { line: JSON.stringify({ bench: mode, ...o }) });
   await sleep(3000);
   try {
+    if (mode === "latency") {
+      // 操作の反応（#349、src/term/latency.ts）。?cwd= に代役の claude（scripts/bench-chat-claude.ts）の世帯を立て、?talk= は長い会話の子
+      const id = await startChat(params.get("cwd") ?? "", benchName(), h().select);
+      mine.push(id);
+      await log({ chat: id });
+      await runLatency({ rounds: n, talk: params.get("talk") ?? "", chat: id, log, select: h().select });
+      return;
+    }
     if (mode === "views") {
       await runViews(h, log, mine);
       return;

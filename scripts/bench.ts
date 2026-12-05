@@ -1,7 +1,7 @@
 // 軽さの計測（#2）。開発版を場面ごとに起動し、本体と WebKit のプロセスの CPU 時間とメモリを外から ps で測る。
 //
 //   bun run scripts/bench.ts [--scenes idle,hidden,minimized,terminal,talk,town] [--runs 3（場面ごとの有効な回の数）] [--secs 60] [--label before]
-//                            [--max-tries 9（1場面に試す回数の上限。既定は runs の3倍）]
+//                            [--max-tries 9（1場面に試す回数の上限。既定は runs の3倍）] [--rounds 10（latency の場面の1回の起動で回す周の数）]
 //                            [--renderer webgl|dom] [--letters-kb 56] [--release] [--out docs/perf]
 //   bun run scripts/bench.ts --summarize docs/perf/<日付>-<名前>.jsonl   記録から表（.md）だけを作り直す
 //   bun run scripts/bench.ts --town-check   場面ごとの町を作り、開発版の Rust（--native-list、--snapshot）で件数だけ確かめる。ロックも窓も使わない
@@ -17,6 +17,9 @@
 //   startup    起動の時間（#187、#16）。既定の場面には入らず、--scenes startup で選ぶ。idle と同じ町で起動し、CPU は測らない。
 //              Rust の run() の入口から、画面の読み込み開始、窓の最初の描画、町の最初の描画までの時間と、起動の10秒後の RSS を取る。
 //              区間の定義は scripts/lib/startup.ts と docs/perf/README.md にある
+//   latency    操作の反応（#349）。既定の場面には入らず、--scenes latency で選ぶ。town と同じ大きな町に長い会話の子を足し、
+//              代役の claude（scripts/bench-chat-claude.ts）の世帯を開発版が立てる。画面（src/term/latency.ts）が、カードを押す、パネルとタブの切り替え、
+//              / の補完、チャットの送信を --rounds 周起こし、画面に出るまでの時間を1回ずつ記録する。CPU は測らない
 //
 // 1回の測り方
 //   1. ~/.local/bin/ct-lock の列に並んでロックを取る（来た順。上限3時間）。1回ごとに取って放し、次の回はまた列の後ろに並ぶ
@@ -39,11 +42,11 @@ const argv = process.argv.slice(2);
 const arg = (k: string, d: string) => { const i = argv.indexOf(`--${k}`); return i >= 0 ? argv[i + 1] : d; };
 const flag = (k: string) => argv.includes(`--${k}`);
 
-const ALL = ["idle", "hidden", "minimized", "terminal", "talk", "town", "startup"] as const;
+const ALL = ["idle", "hidden", "minimized", "terminal", "talk", "town", "startup", "latency"] as const;
 type Scene = (typeof ALL)[number];
 /** --scenes を付けないときに回す場面。startup は CPU を測らないので入れない（既存の6場面の手順と所要時間を変えない） */
 const DEFAULT_SCENES: Scene[] = ["idle", "hidden", "minimized", "terminal", "talk", "town"];
-const VISIBLE: Scene[] = ["idle", "terminal", "talk", "town", "startup"];
+const VISIBLE: Scene[] = ["idle", "terminal", "talk", "town", "startup", "latency"];
 // 町の形は旧モック（mock-ccn-town.ts）の引数のまま残す。記録の town に同じ文字列が入り、過去の記録と並べられる
 const SMALL_TOWN = ["--households", "4", "--sessions", "10"];
 const MOCK_ARGS: Record<Scene, string[]> = {
@@ -51,6 +54,7 @@ const MOCK_ARGS: Record<Scene, string[]> = {
   terminal: [...SMALL_TOWN, "--flood", "100"],
   talk: [...SMALL_TOWN, "--talk", "1000"],
   town: ["--households", "30", "--sessions", "100", "--running", "20", "--approval", "5"],
+  latency: ["--households", "30", "--sessions", "100", "--running", "20", "--approval", "5", "--talk", "1000"],
 };
 /** MOCK_ARGS を bench-town.ts の形に。--flood は町に書かず、開発版が代役の claude で立てる */
 function townOpts(scene: Scene): TownOpts & { flood: number } {
@@ -60,6 +64,8 @@ function townOpts(scene: Scene): TownOpts & { flood: number } {
 }
 /** terminal の場面で、代役の claude を立てる場所。旧モックの flood のセッションと同じく、先頭の世帯の下 */
 const FLOOD_CWD = "/tmp/bench-town/house-1/flood";
+/** latency の場面で、チャットの代役の claude を立てる場所。新しい世帯（親なし）になる */
+const CHAT_CWD = "/tmp/bench-town/chat";
 
 // 開発版（vite の 1420）と CPU の計測を、ほかのエージェントと分け合うロック。来た順に渡す ~/.local/bin/ct-lock を通す
 // （中で /tmp/ct-dev.lock → /tmp/claudetown-dev.lock の順に mkdir する）。FC_CT_LOCK で道具の場所を変えられる
@@ -83,7 +89,10 @@ type Run = {
   source?: "native";
   /** startup の場面だけ。Rust の run() の入口からの時間（scripts/lib/startup.ts）と、起動の10秒後の RSS */
   boot?: StartupSpans & { rssAppMB10s: number | null; rssWebContentMB10s: number | null };
+  /** latency の場面だけ。1回ごとの操作の時間（src/term/latency.ts）と、代役が受け取った文の数 */
+  latency?: { samples: LatSample[]; sent: number; received: number; missing: string[]; rounds: number };
 };
+type LatSample = { op: string; ms: number; domMs: number; ok: boolean; round?: number; token?: string };
 /** startup の場面で RSS を取る時点（Rust の起動から）。2026-11-13 の bench-startup.sh と同じ10秒 */
 const BOOT_RSS_AFTER_MS = 10_000;
 
@@ -184,7 +193,7 @@ async function waitLog(f: string, pred: (o: any) => boolean, ms: number, alive: 
 
 // ---------- 1回 ----------
 
-type Opts = { label: string; secs: number; settle: number; renderer: string; lettersKB: number; release: boolean; work: string };
+type Opts = { label: string; secs: number; settle: number; renderer: string; lettersKB: number; release: boolean; work: string; rounds: number };
 
 /** 1回ぶんの置き場所を作る。合成の ~/.claude、~/.family-computing の代わり、アプリの分、代役の claude */
 function prepare(dir: string, scene: Scene, lettersKB: number) {
@@ -198,9 +207,11 @@ function prepare(dir: string, scene: Scene, lettersKB: number) {
   const town = buildTown(claudeHome, t);
   // 代役の claude。開発版は PTY の中でログインシェルの PATH で起動するので、bun を絶対パスで呼ぶ
   const standIn = path.join(dir, "claude-stand-in.sh");
-  fs.writeFileSync(standIn, `#!/bin/sh\nexec "${process.execPath}" "${path.join(ROOT, "scripts/bench-flood-claude.ts")}" "$@"\n`, { mode: 0o755 });
+  const who = scene === "latency" ? "scripts/bench-chat-claude.ts" : "scripts/bench-flood-claude.ts";
+  fs.writeFileSync(standIn, `#!/bin/sh\nexec "${process.execPath}" "${path.join(ROOT, who)}" "$@"\n`, { mode: 0o755 });
   if (t.flood) fs.mkdirSync(FLOOD_CWD, { recursive: true });
-  return { claudeHome, shared, appHome, standIn, town, flood: t.flood };
+  if (scene === "latency") fs.mkdirSync(CHAT_CWD, { recursive: true });
+  return { claudeHome, shared, appHome, standIn, town, flood: t.flood, chatLog: path.join(dir, "chat-received.jsonl") };
 }
 
 /** 開発版に渡す環境。HOME は分けず、読む先と書く先を一時の場所に向ける */
@@ -214,6 +225,7 @@ function benchEnv(p: ReturnType<typeof prepare>, extra: Record<string, string>) 
     // 立て直しをしない（台帳も書かない）。cam を呼ばない（本物の利用枠を見に行かない。account.rs は選べないとき今まで通りに起動する）
     FC_NO_RESTORE: "1", FC_CAM_BIN: "/usr/bin/false",
     FC_CLAUDE_BIN: p.standIn, FC_FLOOD_HZ: String(p.flood || 100), FC_BENCH_FLOOD_PARENT: p.town.roots[0], FC_BENCH_FLOOD_CWD: FLOOD_CWD,
+    FC_BENCH_CHAT_LOG: p.chatLog, FC_BENCH_CHAT_CWD: CHAT_CWD,
     ...extra,
   };
   // 隠れた窓の負荷を測る場面の数字が変わるので、取得と時計を止めない設定は外す（README）
@@ -245,12 +257,27 @@ async function runOnce(scene: Scene, round: number, o: Opts): Promise<Run> {
     const before = new Set(webkitPids());
     // startup は CPU を測らないので、画面の待ちは短くてよい
     const wait = scene === "startup" ? 1000 : (o.settle + o.secs) * 1000 + 1500;
-    const bench = new URLSearchParams({ bench: "scene", scene, wait: String(wait), ...(sid ? { sid } : {}), ...(scene === "terminal" ? { cwd: FLOOD_CWD } : {}), ...(o.renderer === "dom" ? { renderer: "dom" } : {}) });
+    const bench = scene === "latency"
+      ? new URLSearchParams({ bench: "latency", n: String(o.rounds), cwd: CHAT_CWD, talk: p.town.talk ?? "" })
+      : new URLSearchParams({ bench: "scene", scene, wait: String(wait), ...(sid ? { sid } : {}), ...(scene === "terminal" ? { cwd: FLOOD_CWD } : {}), ...(o.renderer === "dom" ? { renderer: "dom" } : {}) });
     const env = benchEnv(p, { FC_PERF_LOG: perf, FC_BENCH_TOP: "1", VITE_FC_BENCH: bench.toString() });
     const out = fs.openSync(devLog, "w");
     dev = spawn("bun", ["tauri", "dev", ...(o.release ? ["--release"] : [])], { cwd: ROOT, env, stdio: ["ignore", out, out] });
     owned.add(dev);
     const alive = () => dev!.exitCode === null;
+    if (scene === "latency") {
+      run.latency = await latencyRun(perf, p.chatLog, o.rounds, alive);
+      run.recompiled = /Compiling family-computing/.test(fs.readFileSync(devLog, "utf8"));
+      run.front.push(frontApp());
+      const bad: string[] = [];
+      const fails = run.latency.samples.filter((x) => !x.ok);
+      if (fails.length) bad.push(`時間内に画面に出なかった操作 ${fails.length} 回（${[...new Set(fails.map((x) => x.op))].join("、")}）`);
+      if (run.latency.missing.length) bad.push(`代役に届かなかった文 ${run.latency.missing.length} 通`);
+      if (run.latency.samples.length === 0) bad.push("記録が無い");
+      run.valid = bad.length === 0;
+      run.reason = bad.join("。") || null;
+      return run;
+    }
     const ready = await waitLog(perf, (x) => x.bench === "scene" && x.ready, READY_TIMEOUT_MS, alive);
     if (!ready) throw new Error("場面の用意ができなかった（ready が来ない）");
     run.recompiled = /Compiling family-computing/.test(fs.readFileSync(devLog, "utf8"));
@@ -346,6 +373,21 @@ async function runOnce(scene: Scene, round: number, o: Opts): Promise<Run> {
   return run;
 }
 
+/** latency の場面。画面が done を書くまで待ち、1回ごとの記録を集め、送った文が代役に届いたかを突き合わせる */
+async function latencyRun(perf: string, chatLog: string, rounds: number, alive: () => boolean) {
+  // 起動と代役の起動に数十秒、1周におよそ10秒。上限は1周30秒に起動の4分を足したもの
+  const done = await waitLog(perf, (x) => x.bench === "latency" && x.done, READY_TIMEOUT_MS + rounds * 30_000, alive);
+  const lines = readLog(perf);
+  const err = lines.find((x) => x.bench === "error");
+  if (err) throw new Error(`画面の計測が失敗した: ${err.message}`);
+  if (!done) throw new Error("画面の計測が終わらなかった（done が来ない）");
+  const samples: LatSample[] = lines.filter((x) => x.bench === "latency" && typeof x.op === "string")
+    .map((x) => ({ op: x.op, ms: x.ms, domMs: x.domMs, ok: !!x.ok, round: x.round, token: x.token }));
+  const got = new Set(readLog(chatLog).map((x) => x.text as string));
+  const sent = [...new Set(samples.filter((x) => x.op === "send" && x.token).map((x) => x.token!))];
+  return { samples, sent: sent.length, received: sent.filter((t) => got.has(t)).length, missing: sent.filter((t) => !got.has(t)), rounds };
+}
+
 // ---------- 町の確かめ（--town-check） ----------
 
 /** 場面ごとの町を作り、組んだ開発版の Rust で件数を数える。画面もロックも使わない */
@@ -399,7 +441,7 @@ function summarize(file: string) {
   const out: string[] = [];
   const first = runs[0];
   // startup だけの記録では CPU を測っていないので、CPU の表と秒数は出さない
-  const cpuRuns = runs.some((r) => r.scene !== "startup");
+  const cpuRuns = runs.some((r) => r.scene !== "startup" && r.scene !== "latency");
   out.push(`# 軽さの計測 ${path.basename(file, ".jsonl")}`, "");
   out.push(`\`scripts/bench.ts\` の結果（${path.basename(file)} から作った表）。${cpuRuns ? `1回 ${first?.secs ?? "?"} 秒、` : ""}ビルドは ${[...new Set(runs.map((r) => r.build))].join("、")}、お手紙の記録は ${[...new Set(runs.map((r) => r.lettersKB))].join("、")}KB。`);
   if (cpuRuns) {
@@ -434,6 +476,23 @@ function summarize(file: string) {
     out.push("", "| 有効/回 | 画面の読み込み開始まで | 窓の最初の描画まで | 町の最初の描画まで | 本体 RSS | WebContent RSS |", "| --- | --- | --- | --- | --- | --- |");
     out.push(`| ${ok.length}/${boots.length} | ${b("toNavStartMs", "ms")} | ${b("toShellPaintMs", "ms")} | ${b("toTownPaintMs", "ms")} | ${b("rssAppMB10s", "MB")} | ${b("rssWebContentMB10s", "MB")} |`);
   }
+  const lat = runs.filter((r) => r.scene === "latency");
+  if (lat.length) {
+    const ok = lat.filter((r) => r.valid && r.latency);
+    const all = ok.flatMap((r) => r.latency!.samples);
+    const pct = (xs: number[], p: number) => { const s = [...xs].sort((a, b) => a - b); return s.length ? s[Math.min(s.length - 1, Math.ceil((p / 100) * s.length) - 1)] : NaN; };
+    const f = (x: number) => (isNaN(x) ? "−" : x >= 100 ? x.toFixed(0) : x.toFixed(1));
+    out.push("", "## 操作の反応（latency）", "");
+    out.push(`有効な起動 ${ok.length}/${lat.length} 回、1回の起動で ${[...new Set(ok.map((r) => r.latency!.rounds))].join("、")} 周。時間は出来事を起こしてから、画面に出て描いた後まで（ms、src/term/latency.ts）。DOM は条件が真になるまで。` +
+      `送った文が代役に届いた数 ${ok.reduce((a, r) => a + r.latency!.received, 0)}/${ok.reduce((a, r) => a + r.latency!.sent, 0)}。無効の回は数に入れていない。`);
+    out.push("", "| 操作 | 回数 | 中央値 | p90 | 最小 | 最大 | DOM の中央値 |", "| --- | --- | --- | --- | --- | --- | --- |");
+    for (const op of ["select", "open-chat", "tab-state", "tab-chat", "slash", "send", "send-real", "send-clear"]) {
+      const xs = all.filter((x) => x.op === op && x.ok);
+      if (!xs.length) continue;
+      const ms = xs.map((x) => x.ms);
+      out.push(`| ${op} | ${xs.length} | ${f(median(ms))} | ${f(pct(ms, 90))} | ${f(Math.min(...ms))} | ${f(Math.max(...ms))} | ${f(median(xs.map((x) => x.domMs)))} |`);
+    }
+  }
   const extra = runs.filter((r) => r.scene === "terminal" && r.valid);
   if (extra.length) out.push("", `terminal の描き方: ${[...new Set(extra.map((r) => r.renderer))].join("、")}。画面に届いた IPC は ${cell(extra.map((r) => r.ipcPerSec ?? NaN).filter((x) => !isNaN(x)), " 回/秒")}。`);
   const bad = runs.filter((r) => !r.valid);
@@ -461,7 +520,7 @@ const scenes = arg("scenes", DEFAULT_SCENES.join(",")).split(",").map((s) => s.t
 for (const s of scenes) if (!ALL.includes(s)) { console.error(`知らない場面: ${s}（${ALL.join("、")}）`); process.exit(2); }
 const o: Opts = {
   label: arg("label", "bench"), secs: Number(arg("secs", "60")), settle: Number(arg("settle", "5")), renderer: arg("renderer", "webgl"),
-  lettersKB: Number(arg("letters-kb", "56")), release: flag("release"), work: "",
+  lettersKB: Number(arg("letters-kb", "56")), release: flag("release"), work: "", rounds: Number(arg("rounds", "10")),
 };
 if (o.secs + o.settle > 8 * 60) { console.error("1回10分の決まりに収まらない（secs + settle は8分まで）"); process.exit(2); }
 const runs = Number(arg("runs", "3"));
