@@ -1,9 +1,8 @@
 // 新しい世帯を立てるときのモデル、権限モード、effort の既定（設定の画面で決める）。
 // 立てるときに create_session へ model、permissionMode、effort を渡し、claude を --model、--permission-mode、--effort で起動させる（src-tauri/src/pty.rs の start_args）。
-// ブラウザ版（ccn の POST /api/sessions）は effort を受けないので、effort は渡さない（src/bridge.ts）。
 // 立った後の送信先の行のセレクト（SessionControls）はセッションの実際の値を読むので、まだチャットが無い段階でもこの値が出る。
-// 送信先の行で選び直したら、そのセッションでは選んだ値が効く（configure_session）。
-// 既定が効くのは、この画面から立てる新しい世帯だけ。引き継ぎ（resume と fork）は ccn が前任の値を継ぐので渡さない。
+// 送信先の行で選び直したら、そのセッションでは選んだ値が効く（switch_session）。
+// 既定が効くのは、この画面から立てる新しい世帯だけ。引き継ぎ（resume）には渡さない。
 // 保存先は localStorage（新しい世帯の場所 claude-town.newHousePlace と同じ）。null は「設定しない」で、渡さず、この Mac の Claude Code の既定で立つ。
 // effort の無い古い保存は、effort を設定しないとして読む。
 import { EFFORTS, MODELS, MODES } from "./control";

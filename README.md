@@ -11,13 +11,13 @@ Claude Town は、この Mac の Claude Code の記録と、状態を書く hook
 
 アプリは `claude` を、ログインシェルの PATH から探す。見つからなければ `~/.local/bin`、`/opt/homebrew/bin`、`/usr/local/bin` の順に探す。
 
-ブラウザ版（PWA）は、まだ ccn を通して動く。扱いは本人が決める（下の「ブラウザ版（PWA）」）。
+ブラウザ版（PWA、town.fybe.jp）は ccn を通して動いていたが、2026-12-05 に ccn が無くなったので、画面から経路を消した（#350、本人の決定）。作り直しは #348 で行う。消す前の最後のコミットは 6494f4b。
 
 ## 何を作るか
 
 エージェンティックコーディングでは、1人の人が Claude Code を親、子、孫と何十体も並べて動かす。Claude Town は、この並びを「家族」として扱う。人が開いたセッションが親で、親が作ったセッションが子、子が作ったセッションが孫になる。1つの親とその子孫を1世帯と数え、町は世帯の集まりになる。
 
-画面は3つのペインに分ける（#89）。左は新しい世帯のペインで、最近使った場所の一覧から親を立てる。中央は町で、世帯（根のセッション1つとその子孫）ごとに、淡い色の角丸の枠を1つ描き、中に親と子と孫を木の形で並べる。右には選んだ子の会話と注文の欄を出す。左のペインはヘッダーのボタンとドラッグで開け閉めでき、右の欄はセッションを選んでいない間は閉じている。スマホの幅では別の画面（`src/mobile/`）になり、この3ペインではない。
+画面は3つのペインに分ける（#89）。左は新しい世帯のペインで、最近使った場所の一覧から親を立てる。中央は町で、世帯（根のセッション1つとその子孫）ごとに、淡い色の角丸の枠を1つ描き、中に親と子と孫を木の形で並べる。右には選んだ子の会話と注文の欄を出す。左のペインはヘッダーのボタンとドラッグで開け閉めでき、右の欄はセッションを選んでいない間は閉じている。
 
 世帯の中の配置は、決定論的な幾何の配置で決める（`src/layout/`。方針は `docs/design/geometric-layout.md`、検証の条件は `docs/design/physics-layout.md` の 10）。世帯の一番上の親を中心に、世代ごとの半径に並べる。根の子は下向きを中心に、孫より下は親の角度を中心に、兄弟を重ならない最小の角度（2·arcsin(r/R)）で並べる。子孫の多い枝には、葉から計算した広い角度を割り当てる。実際の箱（キャラと名前）で重なり、親子線の交差、線が箱を通ること、枝の混ざりを検査し、残れば決まった順序で角度の余白、次に半径を広げる。兄弟を並べる弧の上限を4通り試し、検査を通るもののうち s（配置の幅と高さを表示領域で割った大きいほう）が一番小さいものを選ぶ。子が1〜8人の世帯は、この計算をせず決まった座標に子を置く。3人から8人は格子に並べ、左右の子は親と同じ高さにする。子3人は親の左右に1人ずつと真下に1人、子4人は親の左右に1人ずつと下の段に2人、子5人は親の左右に1人ずつと下の段に3人を並べる。子6人は上の段に2人、親の左右に1人ずつ、下の段に2人を並べる。子7人は6人の下の段に真下を足し、子8人はさらに真上を足して親の周りの8か所を埋める。子9人以上は上の計算で置く。孫がいても子の座標は変えず、孫をその子の、親から離れる向きの延長に並べる。検査を通らなければ、孫までの距離を広げる。乱数と時刻は使わない。配置を計算し直すのは世帯の顔ぶれが変わったときだけで、新しい座標へは短いアニメーションで移る。パラメータは `src/layout/params.ts` にまとめた。
 
@@ -111,7 +111,7 @@ Claude Town の違いは3つある。データ源をこの Mac の Claude Code �
 - 子供を左クリックすると、右のパネルにその子の会話が出る。
 - 子供を右クリックすると、その子を選んで端末を開く。端末を開けるのは、アプリが立てたセッションだけである。
 - 左のペインの「新しい世帯」（lucide の plus の付いたボタン）を押すと、すぐ設定の場所（設定していなければ `~/Documents/meta`）で、親のいない claude を立てる（上の「アプリの中の端末」）。立てたら、そのセッションを選んで右のチャットを開き、入力欄にフォーカスを当てる。最初の依頼の欄は出さない。セッションが0本の空の町でも、ここから最初の世帯を作れる。
-- 「新しい世帯」の下の「フォルダを選ぶ…」を押すと、Finder のフォルダ選択が開き、選んだ場所で親を立てる（#336）。選ぶ窓は Tauri 公式の `tauri-plugin-dialog` で開く。ブラウザ版には出さない。
+- 「新しい世帯」の下の「フォルダを選ぶ…」を押すと、Finder のフォルダ選択が開き、選んだ場所で親を立てる（#336）。選ぶ窓は Tauri 公式の `tauri-plugin-dialog` で開く。
 - その下の「最近の場所」は、Claude Code の入力の履歴から作り、新しい順に20件出す。worktree（`.claude/worktrees` 以外も）とリポジトリの下のフォルダはリポジトリの場所にまとめ、一時ディレクトリ（`/tmp`、`/var/folders`）と今は無い場所は出さない（#341）。履歴には子への依頼文も入り、子が作業した場所が並ぶためである。新しい世帯の置き場所（設定した場所、無ければ `~/Documents/meta`）は、ボタンと同じ場所なので一覧から除く（2026-11-21）。ペインに見出しは出さない（2026-11-21）。
 - 置き場所は、ヘッダーの右端の歯車（設定）の「新しい世帯の場所」で変える。最近の場所から選ぶか、絶対パスを入力する。無い場所は、立てるときに断り、通知に場所を出す。保存先は localStorage の `claude-town.newHousePlace` で、この Mac のアプリ（ブラウザ版ではそのブラウザ）ごとに1つ。
 - 子は親のセッション自身が作る（Agent ツールや agent team）。画面から子を足す操作は出さない（2026-11-12、本人の判断。使う機会が無いため）。
@@ -165,7 +165,7 @@ ccn を外したときに、別の機械の町、転出、引き継ぎ、チャ�
 
 ### モデルと権限モードと effort
 
-チャット欄の「送信先」の行に、モデルと権限モードと effort の選択を置く。選択はいつでも押せる（2026-11-21、本人の依頼。effort は 2026-11-23 の依頼で足した、#291）。設定の画面でも、新しい世帯のモデル、権限モード、effort の既定を選べる。既定の effort は claude の `--effort` で渡す。ブラウザ版の新しい世帯には渡さない（ccn の POST /sessions が受けない）。決まりは `src/session/control.ts` の `planOf`、端末に書く処理は `src-tauri/src/switch.rs` にある。
+チャット欄の「送信先」の行に、モデルと権限モードと effort の選択を置く。選択はいつでも押せる（2026-11-21、本人の依頼。effort は 2026-11-23 の依頼で足した、#291）。設定の画面でも、新しい世帯のモデル、権限モード、effort の既定を選べる。既定の effort は claude の `--effort` で渡す。決まりは `src/session/control.ts` の `planOf`、端末に書く処理は `src-tauri/src/switch.rs` にある。
 
 - アプリが立てたセッションは、端末に CLI と同じ入力を書いて替える。モデルは `/model` のピッカーを開き、目当ての行で `s`（このセッションだけ）を押す。権限モードは Shift+Tab である。
 - モデルは作業中でもすぐ替える。`/model` は作業中に打っても待たされず、同じターンの次の要求から効く。
@@ -179,7 +179,6 @@ ccn を外したときに、別の機械の町、転出、引き継ぎ、チャ�
 - effort は `/effort` のピッカーで替える。ピッカーは ←/→ で low、medium、high、xhigh、max を動かし、`s` でこのセッションだけに効く。`s` では settings.json は変わらなかった（2026-11-23、v2.1.330 で確かめた）。`/effort <値>` と Enter は、会話があると「saved as your default for new sessions」と出て、settings.json の `modelSettings.<モデル>.effortLevel` を書き換えた。だからアプリは値を付けて打たない。
 - effort はモデルと同じく作業中でもすぐ替え、承認待ちの間だけ予約する。ピッカーは作業中にも開いて効いた。
 - 今の effort は、transcript の `Set effort level to <値>` の行（`/effort` の出力）から読む。使うのはこの起動より後の行だけである。`--resume` で立て直すと、前の起動で替えた effort は消えるためである。替えていなければ、起動に渡した `--effort` の値、それも無ければ画面の「● high · /effort」か起動の見出しの「with xhigh effort」から読む。
-- ブラウザ版の ccn の行では effort を替えられない。ccn の PATCH は effort を受けず、端末のセッションへの `/effort` は設定ファイルに保存されるとして ccn が断る。選ぶと理由を出す。
 - アプリの外で起動したセッション、チームメイト、sub-agent には、外からモデルや権限モードを届ける口を作っていない。選ぶと、代わりの手（そのターミナルで `/model` を打つ、など）を出す。公式の文書に載っている口は無い（2026-11-21 に確かめた）。設定ファイルの model は起動のときに1回だけ読まれる。hook の出力で権限モードを替えられるのは PermissionRequest の `setMode` だけで、その承認を許可するのと一緒にしか使えない。チームメイトのモデルは起動のときに決まる。tmux のチームメイトの `tmuxPaneId`（tmux send-keys で書ける）と、`sessions/<pid>.json` の `messagingSocketPath` は試していない。
 
 ## hook
@@ -366,48 +365,6 @@ rm -rf "$d"
 - 置き場所を決める関数は `src-tauri/src/lib.rs` の `fc_path` だけにしてある。`FC_APP_HOME` を付けると、アプリが書くファイルの置き場所だけを差し替えられる。`FC_AVATARS` は今までどおり使える。`FC_HOUSES` は、`houses.json` を読まなくなったので効かない。
 - 置き場所は `src-tauri/target/debug/family-computing --paths` で確かめられる。identifier と、各ファイルの置き場所を出す。
 - 開発版の dev/ は、初めて起動したときは空なので、キャラは安定版と違う顔ぶれで振り直される。avatars-recent.json は、キャラの選び方の変更（feat/char-age）が入った版から使う。ccn を使っていた版が書いた `avatars-peer-<機械>.json`、avatars-custom-ccn.json、`cache/`、town-settings.json は、今の版では読まず、消さない。
-
-## ブラウザ版（PWA）
-
-Claude Town は、ブラウザから開けるインストール可能な PWA としても配る。公開先は https://town.fybe.jp である。アプリからは ccn を外したが、ブラウザ版はまだ ccn を通して動く。扱いを本人が決めるまで、`web/` と、画面のブラウザ版の経路（`src/bridge.ts` の `WEB`、`src/webConv.ts`、`src/webPerm.ts`）は残す。別の機械の町を選ぶ欄は、アプリと同じ画面から消えた。Cloudflare Access（アプリ `claude-town`）が全体を守り、ポリシー `town-owner` が `ceo@fybe.jp` だけを通す。
-
-仕組みは次のとおり。
-
-- 画面は Tauri 版と同じ `src/` である。Tauri の外でビルドした版（`import.meta.env.PROD`）は、`invoke` の代わりに、同じオリジンの `/api` へ HTTP で話す（`src/bridge.ts` の `WEB`）。ccn の行は source が ccn で、コマンドの振り分けはこの行にだけ出る。承認の欄は、ccn の行では ccn の permissions の口で答える。モデルと権限モードの切り替えは、ccn の行では ccn の PATCH で替え、予約は画面が持つ（`src/webReserve.ts`）。
-- ccn は別オリジンからの要求を 403 で断るので、ブラウザは ccn に直接つなげない。`web/` の Worker（Void アプリ）が画面を配り、`/api` と `/n/` を `https://ccn.fybe.jp` に中継する。
-- 中継は Origin と Sec-Fetch-* を ccn へ渡さないので、ccn の CSRF の確認はブラウザ版では働かない。代わりに `web/middleware/01.access.ts` が、GET と HEAD 以外の要求で Origin の host か Sec-Fetch-Site が同じオリジンでなければ 403 を返す（`web/lib/origin.ts`、#167）。
-- 中継は、受け取った Access の JWT を `Cf-Access-Token` で渡す（Linked App Token）。ccn の Access アプリ `ccn` に、`claude-town` からの Linked App Token を通すポリシー `town-linked` を足してある。ccn には人（email）の呼び手として届き、サービストークンの秘密は持たない。
-- Service Worker（`public/sw.js`）は何もキャッシュしない。ホーム画面に追加するためだけに置いた。manifest は `public/manifest.webmanifest`、アイコンは `public/app-icon.svg` から `bun run pwa:icons` で作る。
-- デプロイは、既定ブランチ（`main`）へのマージで `.github/workflows/void-deploy.yml` が行う。
-- 手元の開発サーバー（`web/` で `bun run dev`）は、`web/.env` に `DEV_NO_AUTH=1` を書くと Access の確認を飛ばす。このときは localhost だけで受け、`--host` を付けると起動しない（`web/dev-host.ts`、#244）。macOS では `[::1]` で受けるので、`http://localhost:5174/` で開く（`127.0.0.1` では開けない）。Worker から見える Host と接続元の IP は LAN の別の機械でも偽れるので、受ける口を絞る。`DEV_NO_AUTH` が無いときは今までどおり全部のインターフェースで受けるが、Access の JWT が無い要求は 403 になる。
-
-会話の表示は、Rust の `conversation` と同じ処理を TS に移してある（`src/webConv.ts`）。承認への返事は、ccn を使っていたころの Rust の `answer_permission` を TS に移したもので、今の Rust には無い（`src/webPerm.ts`）。承認への返事は、`src/webPerm.ts` だけが確認（まだ承認待ちか、許可でも拒否でも requestId が見せた中身と同じか、質問には全部の答えがあるか）をしてから送る。ただし送信の非常停止（`~/.family-computing/send-disabled`）は手元のファイルなので、ブラウザ版では効かない。会話の「今の動き」の行（`live`）と、保存した会話は移していない。
-
-ブラウザ版で使えない機能は次のとおり。Rust にしか実装が無いものを、TS に移していない。
-
-| 機能 | 状態 |
-| --- | --- |
-| お手紙、プロンプト履歴、スラッシュ補完、ファイルの候補、クリップボードの貼り付け| 動かない |
-| 町の一覧の名前づけ | パスの形だけで決める（Rust は `.git` も読む） |
-
-### スマホ専用の画面
-
-幅が 720px 以下か、タッチが主の入力で幅が 1024px 以下のときだけ、スマホ専用の画面（`src/mobile/`）に切り替わる。Tauri の画面は常に今までの画面である。URL に `?layout=mobile` か `?layout=desktop` を付けると、判定を上書きできる。
-
-- 取得、選択、送信の状態は `App` が持つ。`MobileShell` は並べ方だけを持ち、チャットの中身は `Panel` を `mobile` つきで使う。
-- 一覧、チャットの2画面。一覧の先頭の「あなたの番」に、承認待ちと返事待ちを出す。押すとチャットが全画面で開き、戻る操作（履歴の `popstate`）で一覧に戻る。
-- 入力欄は画面の下に固定する。キーボードが出ると、`visualViewport` の高さ（`--vv-h`）に合わせて縮む。Enter は改行で、送るのは送信ボタンだけである。
-- スマホの見た目の確認は、`bun run dev` を `?layout=mobile` で開き、agent-browser を 390x844、倍率 3 にして行う。モックの ccn（`scripts/mock-ccn-town.ts`）は ccn を外したときに消した。
-
-Void アプリの確認は `web/` で行う。`web/src` は `../src` へのリンクで、画面が読む react や @xterm/* はリポジトリ直下の node_modules にある。先に直下で install する。
-
-```sh
-bun install --frozen-lockfile   # リポジトリ直下
-cd web && bun install --frozen-lockfile
-bun run check   # Worker（tsconfig.server.json）と設定のファイル（tsconfig.node.json）の型を確かめる
-bun run build   # .cloudflare/ に Worker と画面が出る
-bun test        # web/test の試験。ルートの bun test は src だけを走らせる（bunfig.toml）
-```
 
 ## 開発
 

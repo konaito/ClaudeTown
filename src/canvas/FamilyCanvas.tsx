@@ -216,7 +216,7 @@ function FullCard({ agent, depth, selected, onSelect, onFocus }: {
       <div className="card-main">
         <Avatar pick={agent.avatar} seed={agent.id} mood={mood} role={roleOf(depth)} size={48} dead={dying.has(agent.id)} />
         <div className="card-info">
-          {/* このセッションの claude が動いているアカウント（cam のコマンド名）。ccn が載せたときだけ出す */}
+          {/* このセッションの claude が動いているアカウント（cam のコマンド名）。値が載っているときだけ出す */}
           {agent.account && <span className="cacct">{agent.account}</span>}
           <span className={statusClass(agent, mood)}><i />{statusLabel(agent, mood)}{started ? <em><Since at={started} /></em> : null}</span>
           <span className="cname">{agent.name}</span>

@@ -1,5 +1,5 @@
 // 右パネルの端末。このアプリが立てた claude の PTY（src-tauri/src/pty.rs）の出力を xterm.js に流し、打ったキーを PTY に書く。
-// ブラウザ版（PWA）では ccn の端末の口を読む。開いている間だけ繋ぎ、閉じたら切る（30本を同時に描かない）。開いたときに自分の大きさを PTY に伝える。
+// 開いている間だけ繋ぎ、閉じたら切る（30本を同時に描かない）。開いたときに自分の大きさを PTY に伝える。
 import { useEffect, useRef, useState } from "react";
 import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";

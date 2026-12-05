@@ -1162,7 +1162,7 @@ mod tests {
         expect: Value,
     }
 
-    /// src/conv-cases.json の事例（bun test も src/webConv.test.ts で同じものを読む）
+    /// src/conv-cases.json の事例
     #[test]
     fn shared_cases() {
         let cases: Vec<SharedCase> = serde_json::from_str(include_str!("../../src/conv-cases.json")).unwrap();

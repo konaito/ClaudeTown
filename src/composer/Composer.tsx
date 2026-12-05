@@ -88,7 +88,6 @@ export function Composer({ agent, text, setText, busy, running, booting = false,
 
   const { search, startSearch, searchMatch, runSearch, endSearch, onSearchKey } = useHistorySearch({ searchList, text, ta, replaceAll, submit, loadAll });
 
-  // ccn を通さないセッション（#96）は、コマンドの振り分けでは端末のセッションと同じに扱う
   const { token, slashItems, files, menu, menuOpen, pick, setPick, menuRef, accept } = useCompletion({ agent, text, caret, search, dismissed, replaceAll });
 
   const sel = (): Sel => { const el = ta.current!; return { text: el.value, start: el.selectionStart, end: el.selectionEnd }; };

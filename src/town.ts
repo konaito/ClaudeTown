@@ -1,5 +1,5 @@
 // 町の一覧を受け取る口（#5）。Tauri では Rust の見張り（lib.rs の town_watch）が、前回と変わったときだけ Channel で送ってくる。
-// ブラウザ（ブラウザ版の PWA と、開発中の見た目の確認）では Rust が無いので、2秒ごとに snapshot を呼ぶ。
+// 開発中にブラウザで開いたとき（見た目の確認）は Rust が無いので、2秒ごとに snapshot を呼ぶ。
 // どちらも、ウィンドウが見えていない間は止め、見えたらすぐ1回取り直す（#6）。
 import { Channel, invoke } from "@tauri-apps/api/core";
 import { call } from "./bridge";

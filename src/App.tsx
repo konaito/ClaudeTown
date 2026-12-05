@@ -178,7 +178,7 @@ export default function App() {
   // 設定を開いたときに見せる欄。メニューの「アップデートを確認…」は更新の欄まで送る
   const [settingsFocus, setSettingsFocus] = useState<"update" | null>(null);
   const openSettings = (focus: "update" | null = null) => { setSettingsFocus(focus); setSettingsOpen(true); };
-  // 安定版の更新があるか（#295）。あれば歯車に点を付ける。開発版とブラウザ版では null のまま
+  // 安定版の更新があるか（#295）。あれば歯車に点を付ける。開発版では null のまま
   const [update, setUpdate] = useUpdateStatus(60_000);
   const updateDot = showDot(update);
   // 中央のペインのビュー（#343）。最後に選んだものを次の起動でも出す。初めては Family
