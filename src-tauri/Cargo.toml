@@ -42,6 +42,8 @@ objc2-foundation = { version = "0.3", default-features = false, features = ["std
 [dev-dependencies]
 # メニューのキー（accelerator）が読めるかを試験で確かめる（menu.rs）。tauri は muda の Accelerator を外に出していない。版は tauri が使うものに合わせる
 muda = { version = "0.20", default-features = false }
+# 暗黙の不変条件の性質試験（#352、docs/invariants.md）
+proptest = { version = "1.12", default-features = false, features = ["std"] }
 
 
 # Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration
@@ -51,3 +53,7 @@ lto = true
 opt-level = 3
 panic = "abort"
 strip = true
+
+# Kani のハーネスは #[cfg(kani)] に置く（#352）。cargo の check-cfg に kani を知らせる
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(kani)"] }

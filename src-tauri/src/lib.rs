@@ -35,6 +35,9 @@ mod terminal;
 use terminal::*;
 mod watch;
 use watch::*;
+// 暗黙の不変条件の試験と Kani のハーネス（#352、docs/invariants.md）
+#[cfg(any(test, kani))]
+mod invariants;
 
 use serde::Serialize;
 use serde_json::{json, Value};
