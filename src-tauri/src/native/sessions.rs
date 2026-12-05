@@ -822,3 +822,5 @@ mod tests {
         assert_eq!(merge_same_id(vec![other.clone()], &Default::default(), &mut Stats::default())[0].started_at, 2_000);
     }
 }
+
+#[cfg(test)] mod prop_regress;
