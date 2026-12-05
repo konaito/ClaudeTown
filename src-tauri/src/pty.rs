@@ -1766,3 +1766,5 @@ mod real_cam {
         assert_eq!(got.as_deref(), Some(want.as_str()));
     }
 }
+
+#[cfg(test)] mod prop_regress;

@@ -659,3 +659,5 @@ mod tests {
         let _ = fs::remove_dir_all(&d);
     }
 }
+
+#[cfg(test)] mod prop_regress;

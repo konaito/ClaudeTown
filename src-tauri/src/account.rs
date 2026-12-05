@@ -332,3 +332,5 @@ mod tests {
         assert_eq!(pick_uncached(&late, &profiles, None), Choice::Profile { name: "acct".into(), dir: profiles.join("acct") });
     }
 }
+
+#[cfg(test)] mod prop_regress;
