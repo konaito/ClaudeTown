@@ -4,3 +4,4 @@
 // - HOME や環境変数を触る試験は crate::NATIVE_TEST_LOCK を取る
 mod pty_ops;
 mod snapshot_files;
+mod cross_impl;
