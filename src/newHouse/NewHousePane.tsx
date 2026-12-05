@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { FolderOpen, Plus } from "lucide-react";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { ICON, STROKE } from "../icons";
-import { IS_WEB, call as invoke } from "../bridge";
+import { call as invoke } from "../bridge";
 import { lastTermSize } from "../term/size";
 import { perfMark, perfSetId, perfStart } from "../term/perf";
 import { benchName } from "../term/bench";
@@ -105,11 +105,9 @@ export function NewHousePane({ place, onCreated, onError, newReq = 0, resumeReq 
         <button className="pane-btn new-house nh-new" disabled={off} onClick={() => go(place, true)} title={`${place ? placeLabel(place) : DEFAULT_PLACE_LABEL} で親を立てる（場所は右上の設定で変えられる）`}>
           {busy === "" ? "立てている…" : <><Plus size={ICON.md} strokeWidth={STROKE} aria-hidden />新しい世帯</>}
         </button>
-        {!IS_WEB && (
-          <button className="pane-btn new-house nh-new" disabled={off} onClick={pick} title="Finder でフォルダを選び、そこで親を立てる">
-            {busy === "pick" ? "選んでいる…" : busy === "picked" ? "立てている…" : <><FolderOpen size={ICON.md} strokeWidth={STROKE} aria-hidden />フォルダを選ぶ…</>}
-          </button>
-        )}
+        <button className="pane-btn new-house nh-new" disabled={off} onClick={pick} title="Finder でフォルダを選び、そこで親を立てる">
+          {busy === "pick" ? "選んでいる…" : busy === "picked" ? "立てている…" : <><FolderOpen size={ICON.md} strokeWidth={STROKE} aria-hidden />フォルダを選ぶ…</>}
+        </button>
       </div>
       <div className="nh-sub">最近の場所</div>
       <div className="nh-list">
@@ -126,14 +124,12 @@ export function NewHousePane({ place, onCreated, onError, newReq = 0, resumeReq 
           </button>
         ))}
       </div>
-      {!IS_WEB && (
-        <form className="nh-resume" onSubmit={reopen}>
-          <input ref={resumeInput} className="set-input" value={resumeId} onChange={(e) => setResumeId(e.target.value)} disabled={off}
-            placeholder="セッション id で開き直す" aria-label="Claude Town で開き直すセッションの id" spellCheck={false}
-            title="終わったセッションの id を入れて Enter。前と同じ場所で claude --resume を起動する" />
-          {busy === "resume" && <span className="nh-note">開いている…</span>}
-        </form>
-      )}
+      <form className="nh-resume" onSubmit={reopen}>
+        <input ref={resumeInput} className="set-input" value={resumeId} onChange={(e) => setResumeId(e.target.value)} disabled={off}
+          placeholder="セッション id で開き直す" aria-label="Claude Town で開き直すセッションの id" spellCheck={false}
+          title="終わったセッションの id を入れて Enter。前と同じ場所で claude --resume を起動する" />
+        {busy === "resume" && <span className="nh-note">開いている…</span>}
+      </form>
     </aside>
   );
 }

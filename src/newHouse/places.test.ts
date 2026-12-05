@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { placeLabel, placeName, placeTime, recentPlaces, withoutPlace } from "./places";
 
 const H = "/Users/k";
-const base = { roots: [H], lobby: `${H}/.local/share/ccn/lobby` };
+const base = {};
 
 describe("recentPlaces", () => {
   test("places と sessions を合わせ、新しい順に並べる", () => {
@@ -43,13 +43,11 @@ describe("recentPlaces", () => {
     expect(r.map((p) => p.path)).toEqual([`${H}/Documents/a/sub`]);
   });
 
-  test("roots の外と受け口は出さない。cwd や時刻が無いセッションは飛ばす", () => {
+  test("cwd や時刻が無いセッションは飛ばす", () => {
     const r = recentPlaces({
       ...base,
       places: [],
       sessions: [
-        { cwd: "/private/tmp", lastActivityAt: 9 },
-        { cwd: `${H}/.local/share/ccn/lobby`, lastActivityAt: 9 },
         { cwd: null, lastActivityAt: 9 },
         { cwd: `${H}/Documents/z`, lastActivityAt: null },
         { cwd: `${H}/Documents/y/`, lastActivityAt: 3 },
@@ -58,17 +56,13 @@ describe("recentPlaces", () => {
     expect(r).toEqual([{ path: `${H}/Documents/y`, at: 3 }]);
   });
 
-  test("古い ccn（places が null）でもセッションの cwd から作る。件数で切る", () => {
+  test("places が null でもセッションの cwd から作る。件数で切る", () => {
     const sessions = Array.from({ length: 30 }, (_, i) => ({ cwd: `${H}/p${i}`, lastActivityAt: i }));
     const r = recentPlaces({ ...base, places: null, sessions });
     expect(r).toHaveLength(20);
     expect(r[0]).toEqual({ path: `${H}/p29`, at: 29 });
   });
 
-  test("roots の名前に似た別のディレクトリを roots の内側と見ない", () => {
-    const r = recentPlaces({ ...base, places: null, sessions: [{ cwd: `${H}x/a`, lastActivityAt: 1 }] });
-    expect(r).toEqual([]);
-  });
 });
 
 test("placeTime は月-日 時:分", () => {

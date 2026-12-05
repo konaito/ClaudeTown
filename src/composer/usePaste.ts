@@ -4,14 +4,10 @@ import { useEffect, useRef, useState } from "react";
 import { call as invoke, onFileDrop } from "../bridge";
 import { insertPaths, type Edit, type Sel } from "./edit";
 
-/** ブラウザ版（PWA）からは手元のパスが届かないので、画像とファイルは断る */
-export const REMOTE_FILES = "ブラウザ版からは画像やファイルを渡せない（手元のパスは届かない）";
-
 type Pasted = { files: string[]; image: string | null };
 
-export function usePaste({ ta, local, canSend, searching, sel, apply, onError }: {
+export function usePaste({ ta, canSend, searching, sel, apply, onError }: {
   ta: React.RefObject<HTMLTextAreaElement | null>;
-  local: boolean;
   canSend: boolean;
   /** Ctrl+R の検索中か */
   searching: boolean;
@@ -46,13 +42,6 @@ export function usePaste({ ta, local, canSend, searching, sel, apply, onError }:
     if (![...cd.items].some((i) => i.kind === "file")) return;
     const plain = cd.getData("text/plain");
     e.preventDefault();
-    if (!local) {
-      // Finder でコピーしたファイルは、文としてはファイル名が載っている。ファイルがあれば断る
-      invoke<Pasted | null>("paste_clipboard", { saveImage: false })
-        .then((r) => { if (!r?.files?.length && plain) putText(plain); else onError(REMOTE_FILES); })
-        .catch(() => { if (plain) putText(plain); else onError(REMOTE_FILES); });
-      return;
-    }
     // Finder でコピーしたファイルは、webview からは名前しか見えないので、クリップボードを Rust で読む。
     // ファイルが無く、文も無いときだけ画像を保存する（表計算のセルのように、文と絵の両方が載っているものは文を入れる）
     invoke<Pasted | null>("paste_clipboard", { saveImage: !plain })
@@ -65,8 +54,8 @@ export function usePaste({ ta, local, canSend, searching, sel, apply, onError }:
       .catch((err) => { if (plain) putText(plain); else onError(`貼り付けられなかった: ${err}`); });
   };
   // ドロップは窓のどこに落としても、開いている入力欄に入れる
-  const dropRef = useRef({ local, canSend, searching, putFiles, onError });
-  dropRef.current = { local, canSend, searching, putFiles, onError };
+  const dropRef = useRef({ canSend, searching, putFiles, onError });
+  dropRef.current = { canSend, searching, putFiles, onError };
   useEffect(() => onFileDrop((e) => {
     if (e.type === "enter") setDropping(true);
     else if (e.type === "leave") setDropping(false);
@@ -75,7 +64,6 @@ export function usePaste({ ta, local, canSend, searching, sel, apply, onError }:
       const d = dropRef.current;
       // Ctrl+R の検索中は入れない（検索を閉じると、一致した文で入力欄が置き換わるため）
       if (!e.paths?.length || !d.canSend || d.searching) return;
-      if (!d.local) { d.onError(REMOTE_FILES); return; }
       d.putFiles(e.paths);
     }
   }), []);

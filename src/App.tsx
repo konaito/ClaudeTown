@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { IS_WEB, setFullscreen } from "./bridge";
+import { setFullscreen } from "./bridge";
 import { perfMark } from "./term/perf";
 import { loadTerminal } from "./term/lazyTerminal";
 import { useBench } from "./term/bench";
@@ -23,8 +23,6 @@ import { useRestart } from "./hooks/useRestart";
 import { useCardSend } from "./hooks/useCardSend";
 import { useQueuedWatch } from "./hooks/useQueuedWatch";
 import { useRestoreNotice } from "./hooks/useRestoreNotice";
-import { supportFor } from "./session/SessionControls";
-import { useCcnReservations } from "./webReserve";
 import { FamilyView } from "./views/FamilyView";
 import { LinearView } from "./views/LinearView";
 import { KanbanView } from "./views/KanbanView";
@@ -42,9 +40,6 @@ import { SettingsDialog } from "./settings/SettingsDialog";
 import { showDot, useUpdateStatus } from "./settings/update";
 import { loadDefaults, sameDefaults, saveDefaults } from "./session/defaults";
 import "./App.css";
-import "./mobile/mobile.css";
-import { MobileShell } from "./mobile/MobileShell";
-import { useMobileLayout, useVisualViewport } from "./mobile/useMobile";
 import { SkinCtx, saveSkin, savedSkin, type Skin } from "./kid/pokemon";
 import {
   type Agent, type Mood,
@@ -81,9 +76,6 @@ function saveSplit(l: Layout) { try { localStorage.setItem(SPLIT_KEY, JSON.strin
 const LEGEND: Mood[] = ["working", "reply", "approval", "done", "idle"];
 
 export default function App() {
-  // スマホ専用の画面（src/mobile）。取得・選択・送信の状態はこの App が持ち、下の return の並べ方だけを切り替える
-  const mobile = useMobileLayout();
-  useVisualViewport(mobile);
   useEffect(() => { const t = setTimeout(() => { void loadTerminal(); }, 2000); return () => clearTimeout(t); }, []);
   const { snap, err, reload } = useTown();
   const { selected, setSelected, fresh, setFresh, termReq, setTermReq, chatReq, setChatReq, composeReq, setComposeReq, focus } = useSelection();
@@ -110,8 +102,6 @@ export default function App() {
   const { restartCtx } = useRestart(toast);
   // お手紙（記録はこの機械の hook が書く）
   const flights = useMemo(() => flightsOf(snap?.letters ?? [], agents), [snap, agents]);
-  // ブラウザ版の ccn の行で予約したモデルと権限モードを、替えられるようになったら替える（always-switch）。アプリの端末の予約は Rust が当てる（switch.rs）
-  useCcnReservations(agents, supportFor, (m) => toast(m), (m) => toast(m, true));
   const letterMarks = useLetterMarks(flights, snap !== null);
   const { panelSend, cardSend } = useCardSend(toast);
   // 起動を待って預けた文が送れなかったら、パネルを開いていなくても知らせる（#184）
@@ -133,7 +123,6 @@ export default function App() {
   const mails = useMemo(() => collectMail([{ town: "", agents }]), [agents]);
   // お便りの通知を押したら、その子のチャットを開く（src-tauri/src/notify.rs の OPEN_EVENT、#292）。窓を前に出すのは Rust がする
   useEffect(() => {
-    if (IS_WEB) return;
     let off: (() => void) | null = null;
     let live = true;
     void import("@tauri-apps/api/event").then(({ listen }) => listen<string>("notify-open", (e) => {
@@ -158,7 +147,7 @@ export default function App() {
     setFresh({
       // 名前は一覧と同じ決め方（cardNames）。一覧に載ったときに名前が変わって見えないようにする
       id: r.id, name: cardNames([{ id: r.id, cwd: r.cwd ?? "" }]).get(r.id) ?? r.id.slice(0, 8), kind: "terminal", state: "running", cwd: r.cwd ?? "", canSend: true, parent: null,
-      startedAt: Date.now(), capabilities: NEW_HOUSE_CAPS, source: IS_WEB ? "ccn" : "app",
+      startedAt: Date.now(), capabilities: NEW_HOUSE_CAPS, source: "app",
     });
     setSelected(r.id);
     setComposeReq((n) => n + 1);
@@ -182,7 +171,7 @@ export default function App() {
 
   // 3枚のペイン（#89）。左の新しい世帯のペインはヘッダーのボタンとドラッグで開け閉めする。
   // 右のチャットは、セッションを選んでいないときに閉じ、選んだら開く。閉じても Panel は残す（入力欄の下書きを Panel が持っているため）
-  const { housesRef, sideRef, housesOpen, setHousesOpen, sideOpen, setSideOpen, selRef, toggleHouses } = usePanes(!!sel, mobile, HOUSES_MIN + TOWN_MIN + SIDE_MIN);
+  const { housesRef, sideRef, housesOpen, setHousesOpen, sideOpen, setSideOpen, selRef, toggleHouses } = usePanes(!!sel, HOUSES_MIN + TOWN_MIN + SIDE_MIN);
   // 設定（#92）。「新しい世帯」で親を立てる場所。null は既定（~/Documents/meta）
   const [place, setPlace] = useState<string | null>(loadPlace);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -232,12 +221,7 @@ export default function App() {
     <SendCtx.Provider value={cardSend}>
     <LetterCtx.Provider value={letterMarks.marks}>
     <TownCtx.Provider value={agents}><DepthCtx.Provider value={depthOf}>
-    <div className={`app${mobile ? " mobile" : ""}`} onContextMenu={(e) => e.preventDefault()}>
-      {mobile ? (
-        <MobileShell tree={tree} snap={snap} err={err} counts={counts} total={agents.length}
-          open={sel} mails={mails} onPick={pick} onMail={(m) => openMail(m, true)} onBack={() => setSelected(null)}
-          chat={(back) => <Panel {...panelProps} mobile onBack={back} />} />
-      ) : (<>
+    <div className="app" onContextMenu={(e) => e.preventDefault()}>
       {/* 右のチャットが閉じている間は、左の幅と開閉だけを保存し、チャットの幅は前に保存した値を残す（0 を保存すると、次に開いたときのチャットの幅が最小に戻る） */}
       <SplitGroup className="body" orientation="horizontal" defaultLayout={savedSplit()} onLayoutChanged={(l) => saveSplit(sideRef.current?.isCollapsed() ? keepSide(l, savedSplit()) : l)}>
         <SplitPanel id="houses" panelRef={housesRef} collapsible collapsedSize={0} defaultSize={HOUSES_DEFAULT} minSize={HOUSES_MIN} maxSize="30%"
@@ -320,7 +304,6 @@ export default function App() {
         <Panel {...panelProps} />
         </SplitPanel>
       </SplitGroup>
-      </>)}
 
       {settingsOpen && <SettingsDialog place={place} defaults={loadDefaults()} focus={settingsFocus} onSave={(p, d) => {
         // 変えた項目を知らせる

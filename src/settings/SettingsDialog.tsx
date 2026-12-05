@@ -25,11 +25,11 @@ export function SettingsDialog({ place, defaults, onSave, onClose, onUpdateStatu
   const [model, setModel] = useState(defaults.model ?? "");
   const [mode, setMode] = useState(defaults.permissionMode ?? "");
   const [effort, setEffort] = useState(defaults.effort ?? "");
-  const [src, setSrc] = useState<{ roots: string[]; lobby: string | null; recent: RecentPlace[] } | "error" | null>(null);
+  const [src, setSrc] = useState<{ recent: RecentPlace[] } | "error" | null>(null);
   useEffect(() => {
     let live = true;
     invoke<PlacesInput>("house_places")
-      .then((v) => live && setSrc(v ? { roots: v.roots, lobby: v.lobby, recent: recentPlaces(v) } : { roots: [], lobby: null, recent: [] }))
+      .then((v) => live && setSrc({ recent: v ? recentPlaces(v) : [] }))
       .catch(() => live && setSrc("error"));
     return () => { live = false; };
   }, []);
@@ -56,10 +56,7 @@ export function SettingsDialog({ place, defaults, onSave, onClose, onUpdateStatu
     return () => window.removeEventListener("keydown", k);
   }, [onClose]);
 
-  // 範囲の確認（ブラウザ版の ccn の roots）は一覧を読めてから。読めなかったときは範囲を確かめず、立てたときの失敗で伝える
-  const roots = typeof src === "object" && src ? src.roots : [];
-  const lobby = typeof src === "object" && src ? src.lobby : null;
-  const check = text.trim() ? checkPlace(text, roots, lobby) : null;
+  const check = text.trim() ? checkPlace(text) : null;
   const bad = check && !check.ok ? check.reason : null;
   const save = () => {
     if (bad) return;

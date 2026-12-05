@@ -1,17 +1,15 @@
 // チャットの入力欄。キーの動きは Claude Code の CLI の入力に合わせる。
 // 何をどう合わせたか、合わせなかったものと理由は docs/research/cli-input.md の表にある。
 import { useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { IS_WEB, call as invoke } from "../bridge";
+import { call as invoke } from "../bridge";
 import getCaretCoordinates from "textarea-caret";
 import { SendHorizontal, Square } from "lucide-react";
 import { ICON, STROKE } from "../icons";
 import type { Agent } from "../model";
-import { usePaste, REMOTE_FILES } from "./usePaste";
+import { usePaste } from "./usePaste";
 import { skills, useCompletion } from "./useCompletion";
 import { useHistory } from "./useHistory";
 import { useHistorySearch } from "./useHistorySearch";
-import { routeOf } from "./route";
-import { viaCcn, type Support } from "../session/control";
 import { canInterrupt as abilityInterrupt, hasTerminal } from "../abilities";
 import { RestartCtx } from "../contexts";
 import { Confirm } from "../confirm/Confirm";
@@ -47,22 +45,16 @@ const HELP: [string, string][] = [
   ["Ctrl+C", "作業を止める（作業中）・打ちかけを消す"],
 ];
 
-export function Composer({ agent, text, setText, busy, running, booting = false, support = "no", onSubmit, onError, touch, helpReq = 0, helpSeen }: {
+export function Composer({ agent, text, setText, busy, running, booting = false, onSubmit, onError, helpReq = 0, helpSeen }: {
   /** メニューバーの「キーボードショートカット」（#300）。helpSeen より大きければキーの一覧を開け閉めし（? と同じ）、helpSeen を進める。
    *  入力欄が押せないセッションでは Esc も ? も届かないので、閉じるのもメニューから */
   helpReq?: number; helpSeen?: React.MutableRefObject<number>;
   /** claude の起動を待っている。送った文は Rust が預かり、起動したら送る（入力欄の案内だけ替える） */
   booting?: boolean;
-  /** ノードに command の口があるか（#97）。/ のコマンドの振り分けと、補完の印に使う */
-  support?: Support;
-  /** スマホ（ソフトキーボード）。Enter は改行にし、送るのは送信ボタンだけにする */
-  touch?: boolean;
   agent: Agent; text: string; setText: (v: string) => void; busy: boolean; running: boolean;
   onSubmit: (body: string) => Promise<boolean>; onError: (m: string) => void;
 }) {
   const ta = useRef<HTMLTextAreaElement>(null);
-  // 手元のファイル（履歴、@ の候補、ドロップしたファイルのパス）を使えるか。アプリでは使える。ブラウザ版（PWA）には手元のファイルの口が無い
-  const local = !IS_WEB;
   const hasTerm = hasTerminal(agent);
   const canInterrupt = abilityInterrupt(agent);
   const [caret, setCaret] = useState(text.length);
@@ -77,7 +69,7 @@ export function Composer({ agent, text, setText, busy, running, booting = false,
   const yank = useRef<{ from: number; to: number; i: number } | null>(null);
   const lastEsc = useRef(0);
   const caretAfter = useRef<number | null>(null);
-  const { loadHistory, loadAll, remember, histSt, upList, searchList } = useHistory(agent, local);
+  const { loadHistory, loadAll, remember, histSt, upList, searchList } = useHistory(agent);
 
   // 文をまるごと替えたあと、カーソルを置く
   useLayoutEffect(() => {
@@ -91,14 +83,13 @@ export function Composer({ agent, text, setText, busy, running, booting = false,
     const ok = await onSubmit(body);
     if (ok) { remember(body); histSt.current = { index: -1, draft: "" }; setHelp(false); setTimeout(loadHistory, 1500); }
     // /reload-skills はセッションの claude に届けたうえで、こちらの / の候補も読み直す（#315）
-    if (ok && local && agent.cwd && /^\/reload-skills(\s|$)/.test(body.trim())) void skills.refresh(agent.cwd);
+    if (ok && agent.cwd && /^\/reload-skills(\s|$)/.test(body.trim())) void skills.refresh(agent.cwd);
   };
 
   const { search, startSearch, searchMatch, runSearch, endSearch, onSearchKey } = useHistorySearch({ searchList, text, ta, replaceAll, submit, loadAll });
 
   // ccn を通さないセッション（#96）は、コマンドの振り分けでは端末のセッションと同じに扱う
-  const ccnKind = viaCcn(agent) ? agent.kind : "terminal";
-  const { token, slashItems, tags, files, menu, menuOpen, pick, setPick, menuRef, accept } = useCompletion({ agent, local, text, caret, search, dismissed, ccnKind, support, replaceAll });
+  const { token, slashItems, files, menu, menuOpen, pick, setPick, menuRef, accept } = useCompletion({ agent, text, caret, search, dismissed, replaceAll });
 
   const sel = (): Sel => { const el = ta.current!; return { text: el.value, start: el.selectionStart, end: el.selectionEnd }; };
   /** 範囲を置き換える。execCommand を使い、⌘Z で戻せるようにする */
@@ -141,7 +132,6 @@ export function Composer({ agent, text, setText, busy, running, booting = false,
   /** 送ると改行 */
   const sendKey = ({ e, k, ctrl, alt, plain, stop }: Key): boolean => {
     if (k === "Enter") {
-      if (touch) return true;
       if (e.shiftKey || alt || (e.altKey && !e.metaKey)) { stop(); apply({ ...selRange(), insert: "\n" }); return true; }
       if (plain) {
         stop();
@@ -270,15 +260,11 @@ export function Composer({ agent, text, setText, busy, running, booting = false,
     return getCaretCoordinates(el, el.selectionEnd).top >= getCaretCoordinates(el, el.value.length).top - 1;
   };
 
-  const { dropping, onPaste } = usePaste({ ta, local, canSend: agent.canSend, searching: !!search, sel, apply, onError });
+  const { dropping, onPaste } = usePaste({ ta, canSend: agent.canSend, searching: !!search, sel, apply, onError });
 
   const shell = text.startsWith("!");
   const cmdAtStart = isSlashCommand(text);
-  // 組み込みのコマンドの振り分け（#97）。送る前に、どうなるかを入力欄の下に出す
-  const route = cmdAtStart ? routeOf(text, ccnKind, support) : null;
-  const note = route?.kind === "blocked" ? route.reason
-    : route?.kind === "command" ? `Enter でコマンドとして実行する${route.note ? `（${route.note}）` : ""}`
-    : (shell || cmdAtStart) && !hasTerm
+  const note = (shell || cmdAtStart) && !hasTerm
     ? "端末の無いセッション（-p の子）なので、CLI のコマンドとしては動かず、Claude が文として読む"
     : shell ? "! シェルモード: 端末のセッションで、そのまま実行する"
     : search ? "Ctrl+R で古いほうへ・Enter で送る・Tab か Esc で直す・Ctrl+C でやめる"
@@ -288,8 +274,8 @@ export function Composer({ agent, text, setText, busy, running, booting = false,
     <>
       <div className={`box${shell ? " shell" : ""}${dropping ? " dropping" : ""}`}>
         {dropping && (
-          <div className={`cmp-drop${local && agent.canSend ? "" : " no"}`}>
-            {!agent.canSend ? "このセッションには送れない" : local ? "離すとファイルのパスを入れる" : REMOTE_FILES}
+          <div className={`cmp-drop${agent.canSend ? "" : " no"}`}>
+            {!agent.canSend ? "このセッションには送れない" : "離すとファイルのパスを入れる"}
           </div>
         )}
         {menuOpen && (
@@ -298,9 +284,8 @@ export function Composer({ agent, text, setText, busy, running, booting = false,
               ? slashItems.map((c, i) => (
                 <button key={c.source + c.name} className={i === pick ? "on" : ""} role="option" aria-selected={i === pick}
                   onMouseDown={(e) => { e.preventDefault(); setPick(i); accept(i); }}>
-                  <span className={`cm-name${tags[i]?.off ? " off" : ""}`}>/{c.name}{c.argumentHint ? <em> {c.argumentHint}</em> : null}</span>
+                  <span className="cm-name">/{c.name}{c.argumentHint ? <em> {c.argumentHint}</em> : null}</span>
                   <span className="cm-desc">{c.description}{c.source !== "builtin" ? ` (${c.source})` : ""}</span>
-                  {tags[i] && <span className={`cm-tag${tags[i]!.off ? " off" : ""}`} title={tags[i]!.title}>{tags[i]!.text}</span>}
                 </button>
               ))
               : files.map((f, i) => (
@@ -354,7 +339,7 @@ export function Composer({ agent, text, setText, busy, running, booting = false,
           </button>
         )}
       </div>
-      <div className={`hint${route?.kind === "blocked" ? " bad" : ""}`}>{note}</div>
+      <div className="hint">{note}</div>
       {stuckAsk != null && (
         <Confirm title="この claude は入力を受け付けていない" ok="立て直す" danger
           onCancel={() => setStuckAsk(null)} onConfirm={() => { setStuckAsk(null); restart.run(agent); }}>

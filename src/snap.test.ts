@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import type { Agent, Snapshot } from "./model";
 import { reuseAgents, reuseSnap } from "./snap";
 
-const ag = (id: string, state: Agent["state"] = "idle"): Agent => ({ id, name: id, kind: "node", state, cwd: `/tmp/${id}`, canSend: true, parent: null });
+const ag = (id: string, state: Agent["state"] = "idle"): Agent => ({ id, name: id, kind: "terminal", state, cwd: `/tmp/${id}`, canSend: true, parent: null });
 const snap = (agents: Agent[], at: number, letters: any[] = []): Snapshot => ({ agents, letters, fetched_at: at, sources: { native: { live: agents.length }, app: 0 } });
 
 describe("reuseSnap（#4）", () => {

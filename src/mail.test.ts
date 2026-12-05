@@ -4,7 +4,7 @@ import { moodOf, type Agent } from "./model";
 import notifyCases from "./notify-cases.json";
 
 const ag = (id: string, o: Partial<Agent> = {}): Agent => ({
-  id, name: id, kind: "node", state: "idle", cwd: "/", canSend: true, parent: null, ...o,
+  id, name: id, kind: "terminal", state: "idle", cwd: "/", canSend: true, parent: null, ...o,
 });
 const approval = (id: string, at: number, parent: string | null = null) =>
   ag(id, { state: "waiting_permission", parent, lastActivityAt: at });

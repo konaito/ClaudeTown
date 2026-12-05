@@ -1,10 +1,10 @@
 import { Suspense, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ChevronLeft, ChevronRight, FileText, X } from "lucide-react";
+import { ChevronRight, FileText, X } from "lucide-react";
 import { perfEnd, perfMark, perfWaitingPrompt } from "../term/perf";
 import { TerminalView } from "../term/lazyTerminal";
 import { ScrollEdgeGradient } from "../ScrollEdgeGradient";
 import { Composer } from "../composer/Composer";
-import { SessionControls, useNodeSupport } from "../session/SessionControls";
+import { SessionControls } from "../session/SessionControls";
 import { Approval } from "../approval/Approval";
 import { openPlan } from "../approval/answers";
 import { Avatar, roleOf } from "../kid/Avatar";
@@ -39,9 +39,7 @@ function toEnd(el: HTMLElement | null) {
   el.scrollTop = card && card.offsetHeight > el.clientHeight && top >= el.scrollTop - 1 ? top : el.scrollHeight;
 }
 
-export function Panel({ agent, lineage, termReq, chatReq, composeReq, stateReq = 0, helpReq = 0, sendHook, onSent, onSent2, onError, needs, onSelect, mobile, onBack, onClose }: {
-  /** スマホ専用の画面（src/mobile）。見出しを戻るつきの1行にし、細かいボタンは出さない */
-  mobile?: boolean; onBack?: () => void;
+export function Panel({ agent, lineage, termReq, chatReq, composeReq, stateReq = 0, helpReq = 0, sendHook, onSent, onSent2, onError, needs, onSelect, onClose }: {
   /** 見出しの × で選ぶのをやめる（#89）。右パネルが閉じる */
   onClose?: () => void;
   agent: Agent | null; lineage: Agent[]; termReq: number; chatReq: number; composeReq: number;
@@ -88,16 +86,6 @@ export function Panel({ agent, lineage, termReq, chatReq, composeReq, stateReq =
       return d[id] === next ? d : { ...d, [id]: next };
     });
   };
-  // モデルか権限モードを替えている間（#97）。pty は claude を起動し直すので、その間は送らない
-  const [switching, setSwitching] = useState(false);
-  useEffect(() => { setSwitching(false); }, [agent?.id]);
-  // ノードにモデルの切り替えとコマンドの口があるか（#97）。ブラウザ版（PWA）の ccn の行だけが確かめる
-  const [support, markNoSupport] = useNodeSupport(agent);
-  // チャットからコマンドを実行した印（#97）。画面だけで出す。セッションごとに持ち、ほかのセッションを見て戻っても残す（アプリを閉じたら消える）
-  const notesBy = useRef(new Map<string, PendingItem[]>());
-  const [, bumpNotes] = useState(0);
-  const notes = (agent && notesBy.current.get(agent.id)) || NO_NOTES;
-  const addNote = (sid: string, n: PendingItem) => { notesBy.current.set(sid, [...(notesBy.current.get(sid) ?? []), n].slice(-20)); bumpNotes((x) => x + 1); };
   // カードのボタンからの送信（#63）。描くたびに今の send に差し替える。パネルが消えたら口を外す
   const quickSend = useRef<((id: string, text: string) => Promise<boolean> | null) | null>(null);
   useEffect(() => {
@@ -115,14 +103,14 @@ export function Panel({ agent, lineage, termReq, chatReq, composeReq, stateReq =
   // チャットを開いたとき（セッションを選んだ、タブを切り替えた）は、必ず一番下から始める。
   // 以前は stick を読み込みの effect でしか戻さず、タブの切り替えでは前の値が残り、容れ物も作り直されるのに items が変わらないので下へ送られなかった
   useLayoutEffect(() => { stick.current = true; }, [id, tab, chatReq]);
-  const { items, live, pending, addPending, convErr, convKick } = useConversation(id, isFast, working, stick, agent?.kind !== "node");
+  const { items, live, pending, addPending, convErr, convKick } = useConversation(id, isFast, working, stick);
   // claude の起動の様子（アプリが立てた端末だけ）。起動前に送った文は Rust が預かり、起動したら送る（composer.rs の send_or_queue）。
   // 送れたら「届けた」の仮の吹き出しに替え、送れなかったら理由を出して入力欄に戻す
   const boot = useBoot(agent,
     // 仮の吹き出しは、すぐ送ったときと同じ文にだけ足す（#338、sendBubble.ts の showsPending）
     (t) => { if (agent && showsPending(t)) addPending(agent.id, sentItem(t, items[items.length - 1]?.n ?? -1)); convKick.current(); },
     (t, e) => { onError(`${agent?.name ?? ""} に届かなかった: ${e}`); if (!text.trim()) setText(t); });
-  const { busy, send } = usePanelSend({ agent, hasTerm, items, switching, support, markNoSupport, addNote, setTab, addPending, setText, stick, convKick, onSent, onError, onQueued: boot.kick });
+  const { busy, send } = usePanelSend({ agent, hasTerm, items, setTab, addPending, setText, stick, convKick, onSent, onError, onQueued: boot.kick });
   // 預かった文を取り消して、入力欄に戻す（打ちかけがあれば、その前に置く）
   const cancelQueued = async () => {
     if (!agent) return;
@@ -138,16 +126,16 @@ export function Panel({ agent, lineage, termReq, chatReq, composeReq, stateReq =
   }, [agent?.id]);
 
   // 吹き出しの並びと選択肢は、会話が変わったときだけ作り直す（App の1秒の tick で描き直されても、Bubble の memo が効く）
-  // -p の子は返事が出ると、送った文の仮の印が外れる（#55、answerPending）。外れた分は after の位置に置く（withNotes）
+  // 仮の印が外れた分は after の位置に置く（withNotes）
   // 作業中に打たれた文（順番待ち）は、送った文の後ろ、今の動きの行の前に出す。CLI の端末と同じ並び
   const running = !!agent && (moodOf(agent) === "working" || moodOf(agent) === "approval");
   const liveQueued = live?.queued;
   const shown = useMemo(() => {
     const { waiting, queued } = withQueued(pending.filter((x) => x.pending), liveQueued, running);
-    const placed = pending.every((x) => x.pending) ? notes : [...notes, ...pending.filter((x) => !x.pending)].sort((a, b) => a.after - b.after);
+    const placed = pending.every((x) => x.pending) ? NO_NOTES : pending.filter((x) => !x.pending).sort((a, b) => a.after - b.after);
     const waitBoot: Shown[] = boot.queued.map((q) => ({ role: "user", text: q.text, pending: true, waitBoot: true, at: q.at }));
     return [...collapseTools(withResults(withNotes([...items, ...waiting], placed))), ...queued, ...waitBoot];
-  }, [items, pending, notes, liveQueued, running, boot.queued]);
+  }, [items, pending, liveQueued, running, boot.queued]);
   // 読めなかった印が出ているか。出ている間は中身の上に余白を足す（下の has-note）
   const hasNote = shown.length > 0 && !!convErr;
   // 会話の最後のまだ答えていない計画（ExitPlanMode の本文）。承認の hook の入力が空のとき、承認の欄に出す（#83）
@@ -157,15 +145,6 @@ export function Panel({ agent, lineage, termReq, chatReq, composeReq, stateReq =
     const lastIsAssistant = items.filter((x) => x.role === "user" || x.role === "assistant").slice(-1)[0]?.role === "assistant";
     return lastAssistant && lastIsAssistant ? choicesOf(lastAssistant.text) : [];
   }, [items]);
-
-  // スマホでキーボードが出入りして会話の欄の高さが変わったとき、一番下にいたら下へ送り直す
-  useEffect(() => {
-    const vv = window.visualViewport;
-    if (!mobile || !vv) return;
-    const on = () => { if (stick.current) toEnd(scroller.current); };
-    vv.addEventListener("resize", on);
-    return () => vv.removeEventListener("resize", on);
-  }, [mobile]);
 
   useLayoutEffect(() => {
     const el = scroller.current;
@@ -220,16 +199,6 @@ export function Panel({ agent, lineage, termReq, chatReq, composeReq, stateReq =
 
   return (
     <aside className={`panel pm-${mood}`}>
-      {mobile ? (
-        <div className="m-head">
-          <button className="m-back" onClick={onBack} aria-label="一覧へ戻る"><ChevronLeft size={28} strokeWidth={2} /></button>
-          <div className="p-avatar"><Avatar pick={agent.avatar} seed={agent.id} mood={mood} role={roleOf(lineage.length - 1)} size={40} /></div>
-          <div className="p-id">
-            <div className="p-name"><span className="pn">{agent.name}</span><span className={statusClass(view, mood)}><i />{statusLabel(view, mood)}</span></div>
-            <div className="p-task">{linkify(taskOf(agent, mood))}</div>
-          </div>
-        </div>
-      ) : (
       <div className="p-head">
         <div className="p-avatar"><Avatar pick={agent.avatar} seed={agent.id} mood={mood} role={roleOf(lineage.length - 1)} size={64} /></div>
         <div className="p-id">
@@ -248,7 +217,6 @@ export function Panel({ agent, lineage, termReq, chatReq, composeReq, stateReq =
           <CardActions agent={agent} place="head" />
         </div>
       </div>
-      )}
       <div className="tabs">
         <button className={tab === "talk" ? "on" : ""} onClick={() => setTab("talk")}>チャット</button>
         <button className={tab === "state" ? "on" : ""} onClick={() => setTab("state")}>状態</button>
@@ -302,9 +270,9 @@ export function Panel({ agent, lineage, termReq, chatReq, composeReq, stateReq =
 
       {tab !== "term" && <div className="composer" ref={composerBox}>
         <div className="to"><span className="to-name">送信先: {target}</span>
-          <SessionControls key={agent.id} agent={agent} support={support} onNoSupport={markNoSupport} onSwitching={setSwitching} onDone={onSent2} onError={onError} />
+          <SessionControls key={agent.id} agent={agent} onDone={onSent2} onError={onError} />
         </div>
-        <Composer key={agent.id} touch={mobile} helpReq={helpReq} helpSeen={helpSeen} agent={agent} text={text} setText={setText} busy={busy || switching} running={mood === "working"} booting={boot.booting} support={support} onSubmit={(b) => send(b, "composer")} onError={onError} />
+        <Composer key={agent.id} helpReq={helpReq} helpSeen={helpSeen} agent={agent} text={text} setText={setText} busy={busy} running={mood === "working"} booting={boot.booting} onSubmit={(b) => send(b, "composer")} onError={onError} />
       </div>}
     </aside>
   );

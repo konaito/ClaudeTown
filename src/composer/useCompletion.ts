@@ -5,22 +5,17 @@ import type { Agent } from "../model";
 import { BUILTINS, type Command } from "./commands";
 import { acceptFile, rankCommands, tokenAt } from "./edit";
 import { repick, skillStore } from "./skills";
-import { tagOf } from "./route";
-import type { Support } from "../session/control";
 import type { Search } from "./useHistorySearch";
 
 export const skills = skillStore((cwd) => invoke<Command[]>("slash_commands", { cwd }));
 
-export function useCompletion({ agent, local, text, caret, search, dismissed, ccnKind, support, replaceAll }: {
+export function useCompletion({ agent, text, caret, search, dismissed, replaceAll }: {
   agent: Agent;
-  local: boolean;
   text: string;
   caret: number;
   search: Search | null;
   /** Esc で閉じた補完の文。この文のあいだは候補を出さない */
   dismissed: string | null;
-  ccnKind: Agent["kind"];
-  support: Support;
   replaceAll: (t: string, at?: number) => void;
 }) {
   const skillList = useSyncExternalStore(skills.subscribe, () => skills.get(agent.cwd));
@@ -33,22 +28,20 @@ export function useCompletion({ agent, local, text, caret, search, dismissed, cc
   // 打つたびに読むと Rust を1文字ごとに呼ぶので、開いたかどうか（真偽）だけで決める。届くまでは前の一覧を出す
   const slashOpen = token?.kind === "slash";
   useEffect(() => {
-    if (!local || !agent.cwd) return;
+    if (!agent.cwd) return;
     if (slashOpen || !skills.has(agent.cwd)) void skills.refresh(agent.cwd);
-  }, [agent.cwd, local, slashOpen]);
+  }, [agent.cwd, slashOpen]);
 
   const commands = useMemo(() => [...BUILTINS, ...skillList], [skillList]);
   const slashItems = token?.kind === "slash" ? rankCommands(commands, token.query) : [];
-  // 候補の印（#97）。行の頭のコマンドだけが CLI のコマンドになるので、文の途中の / には付けない
-  const tags = slashItems.map((c) => (token?.atStart ? tagOf(c, ccnKind, support) : null));
   useEffect(() => {
-    if (token?.kind !== "file" || !local || !agent.cwd) { setFiles([]); return; }
+    if (token?.kind !== "file" || !agent.cwd) { setFiles([]); return; }
     let alive = true;
     const t = setTimeout(() => {
       invoke<string[]>("file_suggestions", { cwd: agent.cwd, query: token.query }).then((l) => { if (alive && Array.isArray(l)) setFiles(l); }).catch(() => {});
     }, 60);
     return () => { alive = false; clearTimeout(t); };
-  }, [token?.kind, token?.query, agent.cwd, local]);
+  }, [token?.kind, token?.query, agent.cwd]);
   const menu = dismissed === text ? [] : token?.kind === "slash" ? slashItems : token?.kind === "file" ? files : [];
   const menuOpen = menu.length > 0;
   useEffect(() => { setPick(0); }, [token?.kind, token?.query]);
@@ -78,5 +71,5 @@ export function useCompletion({ agent, local, text, caret, search, dismissed, cc
     return next;
   };
 
-  return { token, slashItems, tags, files, menu, menuOpen, pick, setPick, menuRef, accept };
+  return { token, slashItems, files, menu, menuOpen, pick, setPick, menuRef, accept };
 }

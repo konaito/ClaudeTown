@@ -1,15 +1,12 @@
-// 新しい世帯のペイン（#89）に出す「最近使った場所」の一覧を作る。材料は Rust の house_places（アプリ）か、ccn の3つの応答（ブラウザ版）:
-// - places: 場所の候補と最後に使った時刻。アプリは Claude Code の入力の履歴（src-tauri/src/places.rs）、ブラウザ版は ccn の GET /api/places
+// 新しい世帯のペイン（#89）に出す「最近使った場所」の一覧を作る。材料は Rust の house_places:
+// - places: 場所の候補と最後に使った時刻（Claude Code の入力の履歴、src-tauri/src/places.rs）
 // - sessions: いま動いているセッションの cwd と lastActivityAt
-// - roots と lobby: ブラウザ版だけ。ccn が立てられるのは roots の内側だけで、受け口は新しい世帯の行き先にしない。アプリでは空
 // セッションの cwd が places の候補の下（worktree や下のフォルダ）にあれば、その候補にまとめる。
 // どの候補の下でもない cwd（~/Documents の直下など）は、その cwd のまま出す
 
 export type PlacesInput = {
-  roots: string[];
-  lobby: string | null;
   sessions: { cwd?: string | null; lastActivityAt?: number | null }[];
-  /** 古い ccn には /api/places が無い（404）。そのときは null */
+  /** 読めなかったときは null */
   places: { path: string; lastUsedAt?: number | null }[] | null;
   /** 場所を設定していないときに新しい世帯を立てる場所（絶対パス）。アプリの Rust だけが返す */
   defaultPlace?: string | null;
@@ -23,13 +20,10 @@ const trim = (p: string) => (p.length > 1 ? p.replace(/\/+$/, "") : p);
 const under = (p: string, dir: string) => p === dir || p.startsWith(dir + "/");
 
 export function recentPlaces(input: PlacesInput, limit = RECENT_PLACES_MAX): RecentPlace[] {
-  const roots = input.roots.map(trim);
-  const lobby = input.lobby ? trim(input.lobby) : null;
-  const ok = (p: string) => (!roots.length || roots.some((r) => under(p, r))) && !(lobby && under(p, lobby));
   // 深い候補を先に当てる（family-computing と family-computing/xxx の両方が候補なら、下のほうにまとめる）
   const placePaths = (input.places ?? []).map((p) => trim(p.path)).sort((a, b) => b.length - a.length);
   const at = new Map<string, number>();
-  const bump = (p: string, t: number) => { if (ok(p)) at.set(p, Math.max(at.get(p) ?? 0, t)); };
+  const bump = (p: string, t: number) => { at.set(p, Math.max(at.get(p) ?? 0, t)); };
   for (const p of input.places ?? []) if (p.lastUsedAt) bump(trim(p.path), p.lastUsedAt);
   for (const s of input.sessions) {
     if (!s.cwd || !s.lastActivityAt) continue;

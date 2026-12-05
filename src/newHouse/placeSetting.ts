@@ -20,22 +20,17 @@ export function savePlace(path: string | null) {
 }
 
 const trim = (p: string) => (p.length > 1 ? p.replace(/\/+$/, "") : p);
-const under = (p: string, dir: string) => p === dir || p.startsWith(dir + "/");
 
 export type PlaceCheck = { ok: true; path: string } | { ok: false; reason: string };
 
 /**
  * 入力した場所の確認（画面でわかる範囲）。存在とディレクトリかどうかは Rust（pty.rs の spawn）が調べるので、立てたときの失敗で伝える。
- * roots と lobby はブラウザ版（PWA）の ccn の分で、ccn は cwd が roots の外だと 400 で断る。アプリでは roots が空なので、範囲で断らない
  */
-export function checkPlace(input: string, roots: string[], lobby: string | null): PlaceCheck {
+export function checkPlace(input: string): PlaceCheck {
   const raw = input.trim();
   if (!raw) return { ok: false, reason: "場所を入力する" };
   if (!raw.startsWith("/")) return { ok: false, reason: "絶対パス（/ から始まるもの）で入力する" };
   const path = trim(raw);
-  const rs = roots.map(trim);
-  if (rs.length && !rs.some((r) => under(path, r))) return { ok: false, reason: `ccn が立てられる範囲の外（${rs.join("、")} の中だけ）` };
-  if (lobby && under(path, trim(lobby))) return { ok: false, reason: "受け口の場所は、新しい世帯の行き先にしない" };
   return { ok: true, path };
 }
 

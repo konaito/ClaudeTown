@@ -21,11 +21,11 @@ export type Agent = {
   id: string;
   name: string;
   /** terminal は対話の claude（このアプリが立てたものと、端末で起動したもの）。subagent は sub-agent、teammate は agent team のチームメイト。
-   *  どちらも Claude Code の記録から読み、親のセッションの子として出す。pty と node はブラウザ版（PWA）が ccn から読むセッションの種類 */
-  kind: "terminal" | "node" | "pty" | "subagent" | "teammate";
+   *  どちらも Claude Code の記録から読み、親のセッションの子として出す */
+  kind: "terminal" | "subagent" | "teammate";
   /** 一覧の出どころ。app はこのアプリが立てた端末で、送信、停止、端末ができる。native は Claude Code の記録（~/.claude）から読んでいるだけで、
-   *  capabilities が全部 false。ccn はブラウザ版（PWA）だけが持つ、ccn の一覧の行 */
-  source?: "app" | "native" | "ccn";
+   *  capabilities が全部 false */
+  source?: "app" | "native";
   /** アプリが立てた端末で、claude がまだ入力を受け付けるところまで起動していない（信頼の確認の画面を含む）。Rust の town_rows が付ける */
   booting?: boolean;
   state: "running" | "waiting_permission" | "idle";

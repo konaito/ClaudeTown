@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { call as invoke } from "../bridge";
 import type { ConvItem } from "../model";
-import { addPending, ageCommands, answerPending, nextCommandAge, convFailed, dropPending, mergeConv, pendingOf, sameLive, settlePending, updatePending, type ConvDelta, type Live, type PendingBy, type PendingItem } from "../conv";
+import { addPending, ageCommands, nextCommandAge, convFailed, dropPending, mergeConv, pendingOf, sameLive, settlePending, updatePending, type ConvDelta, type Live, type PendingBy, type PendingItem } from "../conv";
 import { pollBackoff } from "../visible";
 
 const CONV_POLL_MS = 2500;
@@ -18,7 +18,7 @@ const CONV_POLL_LIVE_MS = 1000;
  * convKick は、会話をすぐ取り直させる口（文を送った直後に使う）。
  * addPending は、送ったばかりの文を送った先の id の一覧に足す口（#178）。送っている間に id が替わっても、今の会話には足さない
  */
-export function useConversation(id: string | undefined, isFast: boolean, working: boolean, stick: React.MutableRefObject<boolean>, echoesUser = true) {
+export function useConversation(id: string | undefined, isFast: boolean, working: boolean, stick: React.MutableRefObject<boolean>) {
   const [items, setItems] = useState<ConvItem[]>([]);
   // items がどの id のものか（#178）。id が替わった最初の描画では items はまだ前の id のものなので、その間は仮の項目と突き合わせない
   const [itemsOf, setItemsOf] = useState<string | undefined>(undefined);
@@ -69,8 +69,8 @@ export function useConversation(id: string | undefined, isFast: boolean, working
   // 後に送った文が出たら、前に送った仮の項目も消す（#69、送った順と並びを入れ替えない）
   useEffect(() => {
     if (!id || itemsOf !== id) return;
-    setPendingBy((b) => updatePending(b, id, (p) => { const s = settlePending(items, p); return echoesUser ? s : answerPending(items, s); }));
-  }, [id, itemsOf, items, pending.length, echoesUser]);
+    setPendingBy((b) => updatePending(b, id, (p) => settlePending(items, p)));
+  }, [id, itemsOf, items, pending.length]);
   // / のコマンドの仮の項目は、送ってしばらく会話に出ず、作業中でもなければ「まだ読まれていない」の印を外す（#338、ageCommands）
   useEffect(() => {
     if (!id) return;

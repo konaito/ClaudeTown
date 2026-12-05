@@ -23,9 +23,7 @@
   --inset-bg: #f7f6f3;
   --code-bg: #f6f5f2;
   --tag-bg: #f1efeb;
-  --conn-bg: #f6f6f4;
   --event-bg: #f4f2ee;
-  --sheet-bg: #fbfaf8;
   --side-bg: #faf9f7;
   --picked-bg: #efece7;
   --skin-on-bg: #f3f3f3;
@@ -57,11 +55,8 @@
   --event-bad-bg: #fdf0ee;
   --copy-ng-ink: #c0453a;
   --copy-ng-line: #f0d2ce;
-  --tag-off-line: #f1d4cf;
-  --tag-off-bg: #fdf6f4;
   --kill-line: #e5b4ad;
   --kill-bg: #fff5f3;
-  --conn-bad: #e5574a;
   --invalid: #c2410c;
   /* 返事待ち、選択、本人の発言、リンク、再起動 */
   --reply-line: #cfe0ff;
@@ -98,11 +93,7 @@
   --check-line: #dcefe2;
   --check-bg: #fbfefc;
   --sent-line: #3aa76d;
-  /* 別の町のお便り、お手紙、シェルの入力欄 */
-  --away-ink: #6b6187;
-  --away-line: #b9b0d0;
-  --away-bg: #faf8ff;
-  --away-chip-line: #cfc8e0;
+  /* お手紙、シェルの入力欄 */
   --letter-bg: #f6e7d6;
   --letter-line: #ecd6bd;
   --shell-line: #e7a3c4;
@@ -132,10 +123,6 @@ code { font-family: ui-monospace, Menlo, monospace; background: var(--muted); pa
 .brand h1 { font-size: 18px; margin: 0; font-weight: 600; letter-spacing: 0.01em; }
 .top-mid { display: flex; align-items: center; gap: 10px; }
 .node { appearance: none; font: inherit; font-size: 13px; padding: 6px 30px 6px 16px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%23777' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m7 15 5 5 5-5'/%3E%3Cpath d='m7 9 5-5 5 5'/%3E%3C/svg%3E") no-repeat right 10px center; }
-.conn { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; padding: 5px 12px; border-radius: 10px; background: var(--conn-bg); }
-.conn i { width: 9px; height: 9px; border-radius: 50%; background: var(--working); }
-.conn.bad i { background: var(--conn-bad); }
-.conn.slow i { background: var(--approval); }
 
 .body { flex: 1; min-height: 0; }
 /* react-resizable-panels は中身を overflow: auto の div で包む。そこをスクロールさせず、高さを固定して中身の flex に任せる
@@ -170,10 +157,6 @@ code { font-family: ui-monospace, Menlo, monospace; background: var(--muted); pa
 .next-chip span { color: var(--reply-ink); }
 .next-more { font-size: 12px; color: var(--sub); }
 /* 別の町のお便り: 消印のような小さい札と、点線の縁。白地のまま控えめに */
-.postmark { font-size: 10.5px; font-weight: 600; letter-spacing: 0.02em; color: var(--away-ink); padding: 1px 6px; border: 1px dashed var(--away-line); border-radius: 6px; background: var(--away-bg); line-height: 1.5; white-space: nowrap; }
-.next-main.away { border-style: dashed; }
-.next-chip.away { border-style: dashed; border-color: var(--away-chip-line); }
-.next-unreach { font-size: 11.5px; color: var(--sub); margin-left: auto; }
 
 .banner { margin: 10px 18px 0; padding: 9px 14px; border-radius: 12px; display: flex; flex-wrap: wrap; gap: 10px; font-size: 13px; }
 .banner.bad { background: var(--bad-bg); color: var(--bad-ink); }
@@ -414,8 +397,6 @@ code { font-family: ui-monospace, Menlo, monospace; background: var(--muted); pa
 .cmp-menu .cm-name.off { color: var(--sub); }
 /* 説明を先に縮め、名前は入らないときだけ縮める */
 .cmp-menu .cm-desc { flex: 1 1 0; }
-.cmp-menu .cm-tag { margin-left: auto; flex: none; font-size: 11px; color: var(--sub); border: 1px solid var(--line); border-radius: 6px; padding: 0 6px; white-space: nowrap; }
-.cmp-menu .cm-tag.off { color: var(--bad-ink); border-color: var(--tag-off-line); background: var(--tag-off-bg); }
 .composer .hint.bad { color: var(--bad-ink); }
 .cmp-menu .cm-name { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; white-space: nowrap; color: var(--ink); min-width: 0; overflow: hidden; text-overflow: ellipsis; flex: 0 1 auto; }
 .cmp-menu .cm-name em { font-style: normal; color: var(--sub); }
@@ -506,23 +487,11 @@ code { font-family: ui-monospace, Menlo, monospace; background: var(--muted); pa
 .ap-float { padding: 8px 12px 0; }
 
 /* 転出の欄 */
-.sheet { margin: 0 14px 10px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--sheet-bg); display: flex; flex-direction: column; gap: 8px; }
-.sheet-title { font-weight: 700; font-size: 13.5px; }
-.sheet textarea { width: 100%; min-height: 64px; resize: vertical; border: 1px solid var(--field); border-radius: 10px; padding: 8px 10px; font: inherit; font-size: 13px; outline: none; }
-.sheet textarea:focus { border-color: var(--reply-ink); box-shadow: 0 0 0 3px rgb(42 100 196 / 0.18); }
-.sheet-foot { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
-.tp-row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; font-size: 13px; }
-.tp-row select { font: inherit; font-size: 13px; padding: 4px 8px; border: 1px solid var(--field); border-radius: 8px; background: var(--bg); }
-.tp-radio { display: inline-flex; align-items: center; gap: 4px; }
-.tp-info { font-size: 12.5px; display: flex; flex-direction: column; gap: 3px; }
-.tp-result { font-size: 13px; background: var(--working-bg); padding: 8px 10px; border-radius: 10px; }
-.bad-text { color: var(--bad-ink); }
 
 /* 新しい世帯 */
 .new-house { margin-left: 6px; }
 .empty { display: flex; flex-direction: column; align-items: center; gap: 12px; }
 .empty p { margin: 0; }
-.sheet-foot .primary { white-space: nowrap; flex: none; }
 
 /* スクロールの端のグラデーション（src/ScrollEdgeGradient.tsx）。外側に地とグラデーションを置き、透明なスクロールの容れ物を上に重ねる */
 .seg-wrap { position: relative; display: flex; flex-direction: column; min-height: 0; }
@@ -619,8 +588,6 @@ code { font-family: ui-monospace, Menlo, monospace; background: var(--muted); pa
 .fam-title, .new-house { white-space: nowrap; }
 .legend { flex-wrap: wrap; justify-content: flex-end; row-gap: 2px; }
 .lg { white-space: nowrap; }
-.tp-plan { display: flex; flex-direction: column; gap: 2px; }
-.tp-plan ul { margin: 2px 0 0; padding-left: 18px; }
 
 /* お手紙（セッションどうしのやり取り）。お便り（人の番の知らせ）とは見た目を分ける */
 .letters-layer { position: fixed; inset: 0; pointer-events: none; z-index: 60; }
@@ -651,8 +618,6 @@ code { font-family: ui-monospace, Menlo, monospace; background: var(--muted); pa
 
 /* 左の新しい世帯のペイン */
 .nh { flex: 1; min-height: 0; min-width: 0; display: flex; flex-direction: column; background: var(--side-bg); }
-.nh-head { padding: 14px 16px 6px; }
-.nh-title { font-size: 13px; font-weight: 600; }
 .nh-top { padding: 8px 12px 12px; display: flex; flex-direction: column; gap: 6px; }
 .nh-new { width: 100%; margin-left: 0; text-align: left; display: flex; align-items: center; gap: 6px; }
 .nh-sub { padding: 6px 16px 4px; font-size: 11.5px; color: var(--sub); }
@@ -694,7 +659,6 @@ code { font-family: ui-monospace, Menlo, monospace; background: var(--muted); pa
 .set-sec { display: flex; flex-direction: column; gap: 6px; }
 .set-sec .hint { margin: 0; }
 .set-label { font-size: 13px; font-weight: 600; }
-.set-check { display: flex; align-items: center; gap: 6px; cursor: pointer; }
 .set-input { font: inherit; font-size: 13px; padding: 7px 10px; border: 1px solid var(--field); border-radius: 10px; background: var(--bg); user-select: text; }
 .set-input:focus { outline: none; border-color: var(--reply-ink); box-shadow: 0 0 0 3px rgb(42 100 196 / 0.18); }
 .set-input[aria-invalid="true"] { border-color: var(--invalid); }

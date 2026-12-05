@@ -14,8 +14,7 @@ permissions:
 
 jobs:
   types:
-    name: tsc と web の check と試験
-    # void-deploy.yml と同じ手順。ubuntu で通ることはデプロイの回で分かっている
+    name: tsc
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
@@ -34,18 +33,6 @@ jobs:
             echo "::notice::package.json に typecheck が無いので bunx tsc --noEmit だけ流す"
             bunx tsc --noEmit
           fi
-      - run: bun install --frozen-lockfile
-        working-directory: web
-      - run: bun run check
-        working-directory: web
-      # web の試験（#190、#261 の web/test）は web の依存（hono、jose、vite）が要るので、web の install をしたこのジョブで流す
-      - run: |
-          if [ -n "$(find test -name '*.test.ts' 2>/dev/null)" ]; then
-            bun test ./test
-          else
-            echo "::notice::web/test に試験が無いので web の bun test を飛ばす"
-          fi
-        working-directory: web
 
   tests:
     name: bun test と hooks と scripts の試験

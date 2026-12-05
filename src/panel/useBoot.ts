@@ -2,7 +2,6 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { call as invoke } from "../bridge";
 import type { Agent } from "../model";
 import { hasTerminal } from "../abilities";
-import { viaCcn } from "../session/control";
 import { doneLog, sortDone, type Done } from "./bootDone";
 
 /** Rust の boot_status（src-tauri/src/composer.rs）の形 */
@@ -32,7 +31,7 @@ export const TRUST_SUSPECT_MS = 6000;
  */
 export function useBoot(agent: Agent | null, onDelivered: (text: string) => void, onFailed: (text: string, error: string) => void) {
   const id = agent?.id ?? null;
-  const app = !!agent && hasTerminal(agent) && !viaCcn(agent);
+  const app = !!agent && hasTerminal(agent);
   const [st, setSt] = useState<BootStatus | null>(null);
   const [tick, setTick] = useState(0);
   // 届いた文のうち、もう扱ったもの（bootDone.ts の doneKey で見分ける）。開いた時点で届いていた分は扱わない

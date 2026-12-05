@@ -7,7 +7,7 @@ import { usePanelRef } from "react-resizable-panels";
  * 窓が3枚の最小幅の和（minAll）より狭いときは、左のペインを閉じてから右を開く。
  * 閉じないと右が幅0のまま開かない（⌘+ で 200% にした 1440px の窓は 720px になる。WCAG 1.4.4）
  */
-export function usePanes(hasSel: boolean, mobile: boolean, minAll: number) {
+export function usePanes(hasSel: boolean, minAll: number) {
   const housesRef = usePanelRef();
   const sideRef = usePanelRef();
   const [housesOpen, setHousesOpen] = useState(true);
@@ -15,7 +15,6 @@ export function usePanes(hasSel: boolean, mobile: boolean, minAll: number) {
   const selRef = useRef(hasSel);
   selRef.current = hasSel;
   useLayoutEffect(() => {
-    if (mobile) return;
     const sync = () => {
       const r = sideRef.current;
       if (!r) return;
@@ -29,7 +28,7 @@ export function usePanes(hasSel: boolean, mobile: boolean, minAll: number) {
     // 開いたあとで窓を縮めたり拡大したりして、右が押し出されたときも開き直す
     window.addEventListener("resize", sync);
     return () => window.removeEventListener("resize", sync);
-  }, [hasSel, mobile, minAll]);
+  }, [hasSel, minAll]);
   const toggleHouses = () => { const r = housesRef.current; if (!r) return; if (r.isCollapsed()) r.expand(); else r.collapse(); };
   return { housesRef, sideRef, housesOpen, setHousesOpen, sideOpen, setSideOpen, selRef, toggleHouses };
 }

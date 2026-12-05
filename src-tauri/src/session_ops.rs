@@ -36,7 +36,7 @@ pub(crate) fn house_places() -> Result<Value, String> {
         .filter(|r| r["kind"] == "terminal")
         .filter_map(|r| Some(json!({ "cwd": places::place(r["cwd"].as_str()?)?, "lastActivityAt": r["lastActivityAt"] })))
         .collect();
-    Ok(json!({ "roots": [], "lobby": null, "sessions": live, "places": places::recent(&native::claude_home()), "defaultPlace": default_place() }))
+    Ok(json!({ "sessions": live, "places": places::recent(&native::claude_home()), "defaultPlace": default_place() }))
 }
 }
 

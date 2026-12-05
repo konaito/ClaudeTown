@@ -47,7 +47,4 @@ describe("canRestart", () => {
     expect(canRestart({ capabilities: null })).toBe(false);
     expect(canRestart(null)).toBe(false);
   });
-  test("ブラウザ版の ccn の行は、止められても再起動できない", () => {
-    expect(canRestart({ capabilities: { stop: true }, source: "ccn" })).toBe(false);
-  });
 });
