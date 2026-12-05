@@ -12,6 +12,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 const HOOK_PY = join(import.meta.dir, "..", "hook.py");
+// /usr/bin/python3（Command Line Tools）は起動に1秒ほどかかることがあるので、PATH の python3 を先に使う
+const PY = Bun.which("python3") ?? "/usr/bin/python3";
 
 const dirName = fc.string({ unit: fc.constantFrom("a", "b", " ", "あ", "'", "$", "-", "."), minLength: 1, maxLength: 10 })
   .filter((s) => s !== "." && s !== ".." && !s.includes("/"));
@@ -40,7 +42,7 @@ describe("PR #195 登録先が消えても状態の hook は 0 で終わる", ()
           writeFileSync(settings, "{}\n");
           // 本物の fc-report.py の代わりに、受け取った自分のパスを書くだけのスクリプト
           writeFileSync(script, 'import os, sys\nopen(os.environ["MARKER"], "w").write(sys.argv[0])\n');
-          const inst = Bun.spawnSync(["/usr/bin/python3", "-E", "-s", HOOK_PY, "install"], {
+          const inst = Bun.spawnSync([PY, "-E", "-s", HOOK_PY, "install"], {
             env: { PATH: "/usr/bin:/bin", HOME: home, FC_SETTINGS: settings, CT_STABLE_HOME: stable },
           });
           expect(inst.exitCode).toBe(0);
