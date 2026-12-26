@@ -378,7 +378,12 @@ Claude Town は、ブラウザから開けるインストール可能な PWA と
 - 中継は Origin と Sec-Fetch-* を ccn へ渡さないので、ccn の CSRF の確認はブラウザ版では働かない。代わりに `web/middleware/01.access.ts` が、GET と HEAD 以外の要求で Origin の host か Sec-Fetch-Site が同じオリジンでなければ 403 を返す（`web/lib/origin.ts`、#167）。
 - 中継は、受け取った Access の JWT を `Cf-Access-Token` で渡す（Linked App Token）。ccn の Access アプリ `ccn` に、`claude-town` からの Linked App Token を通すポリシー `town-linked` を足してある。ccn には人（email）の呼び手として届き、サービストークンの秘密は持たない。
 - Service Worker（`public/sw.js`）は何もキャッシュしない。ホーム画面に追加するためだけに置いた。manifest は `public/manifest.webmanifest`、アイコンは `public/app-icon.svg` から `bun run pwa:icons` で作る。
-- デプロイは、既定ブランチ（`main`）へのマージで `.github/workflows/void-deploy.yml` が行う。
+- デプロイは、既定ブランチ（`main`）へのマージで Cloudflare Workers Builds が行う。手元からはデプロイしない。設定は Cloudflare の Worker「claude-town」の Settings → Builds にある。
+  - GitHub は `konaito/ClaudeTown`、本番は `main`、ルートは `web`。プレビュービルドは無効である。
+  - 監視するパスは `web/*`、`src/*`、`public/*`、`index.html`、`package.json`、`bun.lock` である。どれにも当たらない push ではビルドしない。
+  - ビルドコマンドは `(cd .. && bun install --frozen-lockfile && bunx tsc --noEmit) && bun install --frozen-lockfile && bun run check`。リポジトリ直下の依存と型検査を済ませてから、`web/` の依存と check を流す。
+  - デプロイコマンドは `CLOUDFLARE_WORKERS_SUBDOMAIN=<workers.dev のサブドメイン> bash scripts/deploy-workers-builds.sh`。スクリプトは `web/scripts/deploy-workers-builds.sh` で、Workers Builds の `main` のビルドでだけ動く。
+  - `workers_dev` が false なので、Void は `/__void/ready` を Access の裏の town.fybe.jp で確かめる。そのためのサービストークン（`CF_ACCESS_CLIENT_ID`、`CF_ACCESS_CLIENT_SECRET`）と `CF_ACCESS_READINESS_ORIGIN` は、ビルドの変数に入れてある。値はリポジトリに書かない。
 - 手元の開発サーバー（`web/` で `bun run dev`）は、`web/.env` に `DEV_NO_AUTH=1` を書くと Access の確認を飛ばす。このときは localhost だけで受け、`--host` を付けると起動しない（`web/dev-host.ts`、#244）。macOS では `[::1]` で受けるので、`http://localhost:5174/` で開く（`127.0.0.1` では開けない）。Worker から見える Host と接続元の IP は LAN の別の機械でも偽れるので、受ける口を絞る。`DEV_NO_AUTH` が無いときは今までどおり全部のインターフェースで受けるが、Access の JWT が無い要求は 403 になる。
 
 会話の表示は、Rust の `conversation` と同じ処理を TS に移してある（`src/webConv.ts`）。承認への返事は、ccn を使っていたころの Rust の `answer_permission` を TS に移したもので、今の Rust には無い（`src/webPerm.ts`）。承認への返事は、`src/webPerm.ts` だけが確認（まだ承認待ちか、許可でも拒否でも requestId が見せた中身と同じか、質問には全部の答えがあるか）をしてから送る。ただし送信の非常停止（`~/.family-computing/send-disabled`）は手元のファイルなので、ブラウザ版では効かない。会話の「今の動き」の行（`live`）と、保存した会話は移していない。
