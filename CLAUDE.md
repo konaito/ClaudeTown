@@ -9,3 +9,8 @@
 - `hooks/fc-report.py` と `~/.family-computing/` のファイルの形は、安定版も読む。形を変えるときは、古い安定版で読めなくならないかを確かめる。
 
 上げ方、戻し方、両版の違いは README の「安定版と開発版」に書いてある。
+
+ブラウザ版（`web/`、town.fybe.jp）のデプロイは、次を守る。
+
+- 本番デプロイは `main` への push で Cloudflare Workers Builds が行う。設定は README の「ブラウザ版（PWA）」にある。
+- 手元の `void deploy` は使わない。`.github/workflows/void-deploy.yml` などのデプロイ用 workflow は足し直さない。足すと Workers Builds と二重にデプロイされる。
